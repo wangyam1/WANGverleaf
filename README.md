@@ -6,6 +6,18 @@
 
 ---
 
+## 本机 × 腾讯云互动架构
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/architecture-light.svg" />
+    <img alt="WANGverleaf 本机与腾讯云互动架构图" src="docs/architecture-light.svg" width="100%" />
+  </picture>
+</p>
+
+---
+
 ## 核心特性
 
 ### 1. 极简团队协作与安全门禁

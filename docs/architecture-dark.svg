@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 728 544" width="1456" height="1088" role="img" aria-label="WANGverleaf 本机与腾讯云互动架构图（暗色版）">
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#22c55e" />
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#38bdf8" />
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#a78bfa" />
+    </marker>
+    <marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#94a3b8" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="728" height="544" rx="14" fill="#0d1117" />
+
+  <!-- ==================== LEFT ZONE: LOCAL MACHINE ==================== -->
+  <rect x="6" y="6" width="216" height="488" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <rect x="6" y="6" width="216" height="32" rx="12" fill="#1f2630" />
+  <rect x="6" y="26" width="216" height="12" fill="#1f2630" />
+  <line x1="6" y1="38" x2="222" y2="38" stroke="#30363d" stroke-width="1" />
+  <circle cx="22" cy="22" r="4.5" fill="#38bdf8" />
+  <text x="33" y="26" font-size="12.5" font-weight="700" fill="#f0f6fc">本机端 · Local</text>
+  <text x="210" y="26" text-anchor="end" font-size="10" fill="#8b949e">Mac / Win / 手机</text>
+
+  <!-- Local Box 1: Local Writing / AI Agent -->
+  <rect x="18" y="50" width="192" height="114" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1" />
+  <rect x="18" y="50" width="4" height="114" rx="2" fill="#22c55e" />
+  <text x="30" y="69" font-size="11.5" font-weight="700" fill="#f0f6fc">本地写稿 &amp; AI Agent</text>
+  <text x="30" y="86" font-size="10" fill="#8b949e">• 本地 .tex / figures / .bib 源码</text>
+  <text x="30" y="101" font-size="10" fill="#8b949e">• 实验绘图、审稿整改与版本迭代</text>
+  <rect x="28" y="111" width="172" height="42" rx="6" fill="#161b22" stroke="#30363d" stroke-width="0.8" />
+  <text x="36" y="127" font-size="10" font-weight="700" fill="#4ade80" class="mono">scripts/upload-version.sh</text>
+  <text x="36" y="143" font-size="9.3" fill="#8b949e">排临时文件 → 打包 ZIP → 触发编译</text>
+
+  <!-- Local Box 2: Browser Client -->
+  <rect x="18" y="178" width="192" height="198" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1" />
+  <rect x="18" y="178" width="4" height="198" rx="2" fill="#38bdf8" />
+  <text x="30" y="197" font-size="11.5" font-weight="700" fill="#f0f6fc">浏览器端（PC / 手机）</text>
+
+  <rect x="28" y="207" width="172" height="32" rx="5" fill="#161b22" />
+  <text x="36" y="221" font-size="10" font-weight="600" fill="#e6edf3">CodeMirror 6 + 版本 Diff 高亮</text>
+  <text x="36" y="234" font-size="9.2" fill="#8b949e">实时多人改稿 · 悬停切换 v1..vN</text>
+
+  <rect x="28" y="245" width="172" height="34" rx="5" fill="#161b22" />
+  <text x="36" y="259" font-size="10" font-weight="600" fill="#e6edf3">PDF.js 暗夜黑纸白字阅读</text>
+  <text x="36" y="272" font-size="9.2" fill="#8b949e">Dashboard 悬浮高清飞卡 · 手机沉浸</text>
+
+  <rect x="28" y="285" width="172" height="38" rx="5" fill="#2d1418" stroke="#ef4444" stroke-opacity="0.55" stroke-width="0.9" />
+  <text x="36" y="300" font-size="10" font-weight="700" fill="#f87171">红线批注模式（手动 + 语音）</text>
+  <text x="36" y="315" font-size="9.2" fill="#c9a8ac">划选 PDF / 源码下划红线 · 右侧悬窗</text>
+
+  <rect x="28" y="329" width="172" height="36" rx="5" fill="#161b22" />
+  <text x="36" y="344" font-size="10" font-weight="600" fill="#e6edf3">右上角 · 跨版本项目日志</text>
+  <text x="36" y="358" font-size="9.2" fill="#8b949e">改文件 Diff / 批注 / 版本统一归档</text>
+
+  <!-- Local Box 3: Feedback Loop -->
+  <rect x="18" y="390" width="192" height="92" rx="8" fill="#0d1117" stroke="#a78bfa" stroke-opacity="0.6" stroke-width="1" stroke-dasharray="4 3" />
+  <text x="30" y="411" font-size="11" font-weight="700" fill="#c4b5fd">批注与日志回流本机</text>
+  <text x="30" y="430" font-size="9.8" fill="#8b949e">• 一键复制 Markdown 批注 / 日志</text>
+  <text x="30" y="447" font-size="9.8" fill="#8b949e">• 下载编译成品 PDF / 源码包</text>
+  <text x="30" y="464" font-size="9.8" fill="#8b949e">• 驱动本机或 AI 线程下一轮改稿</text>
+
+  <!-- ==================== RIGHT ZONE: TENCENT CLOUD ==================== -->
+  <rect x="378" y="6" width="344" height="488" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <rect x="378" y="6" width="344" height="32" rx="12" fill="#1f2630" />
+  <rect x="378" y="26" width="344" height="12" fill="#1f2630" />
+  <line x1="378" y1="38" x2="722" y2="38" stroke="#30363d" stroke-width="1" />
+  <circle cx="394" cy="22" r="4.5" fill="#22c55e" />
+  <text x="405" y="26" font-size="12.5" font-weight="700" fill="#f0f6fc">腾讯云端 · Lighthouse / CVM</text>
+  <text x="710" y="26" text-anchor="end" font-size="10" fill="#8b949e">Ubuntu · systemd</text>
+
+  <!-- Cloud Top: Firewall / Nginx / Gate -->
+  <rect x="390" y="50" width="320" height="58" rx="8" fill="#271e0f" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1" />
+  <text x="402" y="68" font-size="11" font-weight="700" fill="#fde68a">安全接入层（腾讯云防火墙 + Nginx HTTPS 可选）</text>
+  <text x="402" y="84" font-size="9.6" fill="#d1bfa0">• 放行 TCP 5432 或 80/443（HTTPS 解锁网页内置语音听写）</text>
+  <text x="402" y="98" font-size="9.6" fill="#d1bfa0">• 透传真实 IP（X-Forwarded-For）+ WebSocket Upgrade</text>
+
+  <!-- Cloud Middle: Node.js Process -->
+  <rect x="390" y="122" width="320" height="196" rx="8" fill="#0d1117" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.1" />
+  <text x="402" y="140" font-size="11.5" font-weight="700" fill="#f0f6fc">WANGverleaf 服务进程（单 Node.js 24 · Fastify）</text>
+
+  <!-- Access Gate + IP Auth sub-bar -->
+  <rect x="402" y="149" width="296" height="34" rx="6" fill="#2d1418" stroke="#ef4444" stroke-opacity="0.45" stroke-width="0.9" />
+  <text x="412" y="164" font-size="10" font-weight="700" fill="#f87171">IP 密码门禁（7 天免密）+ 免注册 IP 身份识别</text>
+  <text x="412" y="177" font-size="9.2" fill="#c9a8ac">校验 ?pwd=*** → 写入 ip_access_grants，未授权拦截 HTTP/WS</text>
+
+  <!-- Core service cards (2x2 grid) -->
+  <rect x="402" y="191" width="144" height="54" rx="6" fill="#161b22" stroke="#30363d" stroke-width="0.8" />
+  <text x="411" y="207" font-size="10.2" font-weight="700" fill="#e6edf3">Yjs 实时协作引擎</text>
+  <text x="411" y="222" font-size="9.2" fill="#8b949e">多人同步 · 自动落盘</text>
+  <text x="411" y="236" font-size="9.2" fill="#8b949e">30s 合并文件修改 Diff</text>
+
+  <rect x="554" y="191" width="144" height="54" rx="6" fill="#161b22" stroke="#30363d" stroke-width="0.8" />
+  <text x="563" y="207" font-size="10.2" font-weight="700" fill="#e6edf3">版本分支管理</text>
+  <text x="563" y="222" font-size="9.2" fill="#8b949e">ZIP 秒传创建 vN 快照</text>
+  <text x="563" y="236" font-size="9.2" fill="#8b949e">跨版本切换与基线对比</text>
+
+  <rect x="402" y="253" width="144" height="54" rx="6" fill="#161b22" stroke="#30363d" stroke-width="0.8" />
+  <text x="411" y="269" font-size="10.2" font-weight="700" fill="#e6edf3">批注 &amp; 跨版本日志</text>
+  <text x="411" y="284" font-size="9.2" fill="#8b949e">PDF 坐标 / 源码区间</text>
+  <text x="411" y="298" font-size="9.2" fill="#8b949e">全操作自动打版本标签</text>
+
+  <rect x="554" y="253" width="144" height="54" rx="6" fill="#161b22" stroke="#30363d" stroke-width="0.8" />
+  <text x="563" y="269" font-size="10.2" font-weight="700" fill="#e6edf3">编译与缩略图调度</text>
+  <text x="563" y="284" font-size="9.2" fill="#8b949e">异步队列 · SyncTeX</text>
+  <text x="563" y="298" font-size="9.2" fill="#8b949e">1024px 飞卡缓存生成</text>
+
+  <!-- Internal arrows from Node to Engines & Storage -->
+  <line x1="474" y1="318" x2="474" y2="340" stroke="#8b949e" stroke-width="1.2" marker-end="url(#arr-muted)" />
+  <line x1="626" y1="318" x2="626" y2="340" stroke="#8b949e" stroke-width="1.2" marker-end="url(#arr-muted)" />
+
+  <!-- Cloud Bottom: Persistence & Native Toolchains -->
+  <rect x="390" y="342" width="154" height="140" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1" />
+  <text x="400" y="361" font-size="10.8" font-weight="700" fill="#f0f6fc">SQLite + 云盘 data/</text>
+  <text x="400" y="380" font-size="9.4" fill="#8b949e">• texlite.db（单库持久化）</text>
+  <text x="408" y="395" font-size="9" fill="#8b949e">- ip_access_grants</text>
+  <text x="408" y="409" font-size="9" fill="#8b949e">- project_branches</text>
+  <text x="408" y="423" font-size="9" fill="#8b949e">- paper_annotations</text>
+  <text x="408" y="437" font-size="9" fill="#8b949e">- project_activity_logs</text>
+  <text x="400" y="455" font-size="9.4" fill="#8b949e">• projects/&lt;id&gt;/ 源码与快照</text>
+  <text x="400" y="470" font-size="9.4" fill="#8b949e">• output/ PDF 与飞卡缓存</text>
+
+  <rect x="554" y="342" width="156" height="140" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1" />
+  <text x="564" y="361" font-size="10.8" font-weight="700" fill="#f0f6fc">宿主原生编译工具链</text>
+  <rect x="564" y="373" width="136" height="46" rx="6" fill="#161b22" />
+  <text x="572" y="390" font-size="10" font-weight="700" fill="#e6edf3">TeX Live + latexmk</text>
+  <text x="572" y="406" font-size="9.2" fill="#8b949e">XeLaTeX / pdfLaTeX / CJK</text>
+
+  <rect x="564" y="427" width="136" height="44" rx="6" fill="#161b22" />
+  <text x="572" y="444" font-size="10" font-weight="700" fill="#e6edf3">Poppler (pdftoppm)</text>
+  <text x="572" y="460" font-size="9.2" fill="#8b949e">生成前 5 页高清缩略图</text>
+
+  <!-- ==================== MIDDLE INTERACTION ARROWS ==================== -->
+  <!-- Arrow 1: Local CLI -> Cloud (Upload ZIP + Compile) -->
+  <line x1="222" y1="90" x2="375" y2="90" stroke="#22c55e" stroke-width="2" marker-end="url(#arr-green)" />
+  <rect x="239" y="69" width="122" height="42" rx="7" fill="#161b22" stroke="#22c55e" stroke-opacity="0.6" stroke-width="1" />
+  <text x="300" y="85" text-anchor="middle" font-size="10" font-weight="700" fill="#4ade80">① 一键推新版 ZIP</text>
+  <text x="300" y="100" text-anchor="middle" font-size="9" fill="#8b949e">upload-zip + compile</text>
+
+  <!-- Arrow 2: Browser <-> Cloud (Yjs WS) -->
+  <line x1="225" y1="202" x2="375" y2="202" stroke="#38bdf8" stroke-width="2" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)" />
+  <rect x="239" y="180" width="122" height="44" rx="7" fill="#161b22" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1" />
+  <text x="300" y="196" text-anchor="middle" font-size="10" font-weight="700" fill="#38bdf8">② 实时协作编辑</text>
+  <text x="300" y="212" text-anchor="middle" font-size="9" fill="#8b949e">Yjs WebSocket · IP 免密</text>
+
+  <!-- Arrow 3: Browser <-> Cloud (Annotations + Logs + PDF) -->
+  <line x1="225" y1="294" x2="375" y2="294" stroke="#38bdf8" stroke-width="2" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)" />
+  <rect x="239" y="272" width="122" height="44" rx="7" fill="#161b22" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1" />
+  <text x="300" y="288" text-anchor="middle" font-size="10" font-weight="700" fill="#38bdf8">③ 批注 · 日志 · PDF</text>
+  <text x="300" y="304" text-anchor="middle" font-size="9" fill="#8b949e">REST API + 高清飞卡流</text>
+
+  <!-- Arrow 4: Cloud -> Local (Export feedback loop) -->
+  <line x1="378" y1="436" x2="225" y2="436" stroke="#a78bfa" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arr-purple)" />
+  <rect x="239" y="414" width="122" height="44" rx="7" fill="#161b22" stroke="#a78bfa" stroke-opacity="0.65" stroke-width="1" />
+  <text x="300" y="430" text-anchor="middle" font-size="10" font-weight="700" fill="#c4b5fd">④ 意见与日志回流</text>
+  <text x="300" y="446" text-anchor="middle" font-size="9" fill="#8b949e">Markdown 导出 · PDF 下载</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <rect x="6" y="504" width="716" height="32" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1" />
+  <line x1="22" y1="520" x2="40" y2="520" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" />
+  <text x="48" y="524" font-size="10.8" fill="#8b949e">本机推稿与云端编译</text>
+
+  <line x1="228" y1="520" x2="246" y2="520" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+  <text x="254" y="524" font-size="10.8" fill="#8b949e">浏览器 ↔ 云端协同、批注、日志与 PDF</text>
+
+  <line x1="538" y1="520" x2="558" y2="520" stroke="#a78bfa" stroke-width="2.5" stroke-dasharray="5 3" />
+  <text x="566" y="524" font-size="10.8" fill="#8b949e">批注与日志回流本机闭环</text>
+</svg>
