@@ -1,0 +1,56 @@
+{
+  "siteName": "WANGverleaf",
+  "adminEmail": "",
+  "sessionDays": 365,
+  "updates": {
+    "enabled": false
+  },
+  "server": {
+    "host": "0.0.0.0",
+    "port": 5432,
+    "basePath": "/"
+  },
+  "storage": {
+    "dataDir": "./data"
+  },
+  "tikzGallery": {
+    "enabled": false,
+    "path": "addon/texlite-tikz"
+  },
+  "drawio": {
+    "editorUrl": "https://embed.diagrams.net/"
+  },
+  "uploads": {
+    "maxFileSizeMB": 50
+  },
+  "pdf": {
+    "loadingStrategy": "auto",
+    "rangeThresholdMB": 2
+  },
+  "history": {
+    "maxVersions": 0,
+    "maxStorageMB": 64
+  },
+  "editHistory": {
+    "maxStorageMB": 32,
+    "maxSegments": 20000
+  },
+  "git": {
+    "binary": "git",
+    "operationTimeoutSeconds": 120,
+    "githubApiBaseUrl": "https://api.github.com"
+  },
+  "latex": {
+    "latexmk": "latexmk",
+    "defaultEngine": "xelatex",
+    "allowedEngines": [
+      "pdflatex",
+      "xelatex",
+      "lualatex"
+    ],
+    "extraArgs": [],
+    "allowProjectLatexmkrc": false,
+    "compileTimeoutSeconds": 180,
+    "maxCompileJobs": 2
+  }
+}

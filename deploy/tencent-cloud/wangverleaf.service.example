@@ -1,0 +1,20 @@
+[Unit]
+Description=WANGverleaf Collaborative LaTeX Workspace
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/wangverleaf
+ExecStart=/opt/wangverleaf/run.sh
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+# Recommended memory cap for 2C4G / 4C4G Tencent Cloud Lighthouse instances
+MemoryMax=1400M
+LimitNOFILE=65535
+StandardOutput=append:/opt/wangverleaf/server.log
+StandardError=append:/opt/wangverleaf/server.log
+
+[Install]
+WantedBy=multi-user.target

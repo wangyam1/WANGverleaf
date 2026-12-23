@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# WANGverleaf startup wrapper for Tencent Cloud (Lighthouse / CVM)
+# Copy to project root as `run.sh`, customize your password, and `chmod +x run.sh`.
+set -euo pipefail
+
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$APP_DIR"
+
+export PATH="/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+export TEXLITE_CONFIG="${TEXLITE_CONFIG:-$APP_DIR/texlite.config.json}"
+
+# Optional: 7-day IP access gate. Leave empty to disable the password lock screen.
+# Visitors unlock via: http://<your-ip-or-domain>:5432/?pwd=<your-password>
+export TEXLITE_ACCESS_PASSWORD="${TEXLITE_ACCESS_PASSWORD:-change-me-strong-password}"
+export TEXLITE_ACCESS_TTL_DAYS="${TEXLITE_ACCESS_TTL_DAYS:-7}"
+
+exec node "$APP_DIR/dist/server/index.js"

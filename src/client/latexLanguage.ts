@@ -1,0 +1,13 @@
+export { latexLanguage } from "./latex";
+export { bstLanguage, bstStream } from "./bstLanguage";
+
+// Stable editor language boundary; each implementation lives in its own module.
+export {
+  bibtexBracketMatching,
+  bibtexCompletionSource,
+  createBibtexEditorExtensions,
+  bibtexHighlightStyle,
+  bibtexLanguage,
+  bibtexLinter,
+  localizedBibtexMessages
+} from "./bibtex";

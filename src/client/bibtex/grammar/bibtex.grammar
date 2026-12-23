@@ -1,0 +1,133 @@
+// BibTeX treats the names of its three special entry forms as
+// case-insensitive. An external specializer keeps that behavior without
+// enumerating every possible spelling in the grammar.
+@external specialize { EntryType } specializeEntryType from "./bibtexSpecializer.mjs" {
+  StringEntryType[@name=EntryType]
+  PreambleEntryType[@name=EntryType]
+  CommentEntryType[@name=EntryType]
+}
+
+// BibTeX ignores ordinary text between entries. Keep it outside entry rules
+// so missing delimiters or field syntax still produce parser errors.
+@top File { (entry | OutsideText)* }
+
+entry {
+  StringEntry |
+  PreambleEntry |
+  CommentEntry |
+  Entry
+}
+
+StringEntry {
+  StringEntryType (
+    EntryBraceOpen StringName "=" Value EntryBraceClose |
+    EntryParenOpen StringName "=" Value EntryParenClose
+  )
+}
+
+PreambleEntry {
+  PreambleEntryType (
+    EntryBraceOpen Value EntryBraceClose |
+    EntryParenOpen Value EntryParenClose
+  )
+}
+
+CommentEntry {
+  CommentEntryType (CommentBracedBlock | CommentParenBlock)
+}
+
+// `@comment` is deliberately parsed with an empty skip set so that whitespace
+// and percent signs stay part of the opaque comment body. The upstream grammar
+// used a second `commentText` token here; it overlapped with `bracedText`, so
+// the global precedence could reject ordinary text in an @comment entry.
+@skip {} {
+  CommentBracedBlock { CommentBraceOpen commentBracedContent* CommentBraceClose }
+  CommentParenBlock { CommentParenOpen commentParenContent* CommentParenClose }
+  CommentBraceOpen { "{" }
+  CommentBraceClose { "}" }
+  CommentParenOpen { "(" }
+  CommentParenClose { ")" }
+  commentBracedContent { BracedValue | Escape | bracedText }
+  commentParenContent { CommentParenValue | Escape | parenText }
+  CommentParenValue { "(" commentParenContent* ")" }
+  BracedValue { "{" bracedContent* "}" }
+  NestedBracedValue { "{" bracedContent* "}" }
+  QuotedValue { "\"" quotedContent* "\"" }
+}
+
+Entry {
+  EntryType (
+    EntryBraceOpen EntryKey ("," Field)* ","? EntryBraceClose |
+    EntryParenOpen EntryKey ("," Field)* ","? EntryParenClose
+  )
+}
+
+// Keep the delimiter nodes named: CodeMirror's foldInside uses a node's
+// first and last children as fold boundaries.
+EntryBraceOpen { "{" }
+EntryBraceClose { "}" }
+EntryParenOpen { "(" }
+EntryParenClose { ")" }
+
+Field {
+  FieldName "=" Value
+}
+
+Value {
+  ValueAtom (Concat ValueAtom)*
+}
+
+ValueAtom {
+  BracedValue |
+  QuotedValue |
+  Number |
+  StringRef
+}
+
+// A value's first brace pair is represented by `BracedValue`. Additional
+// brace pairs inside it get their own node so themes can distinguish protected
+// case/grouping braces such as `{{ISO/IEC}}` from the value's outer delimiters.
+bracedContent { NestedBracedValue | Command | Escape | bracedText }
+quotedContent { NestedBracedValue | Command | Escape | quotedText }
+
+EntryKey  { keyIdentifier }
+FieldName { nameIdentifier }
+StringName { nameIdentifier }
+StringRef  { nameIdentifier }
+
+@tokens {
+  // BibTeX reads an entry type as an identifier, so digits, hyphens and
+  // underscores are allowed after the first letter (`@misc1`, `@article-v2`).
+  EntryType { "@" $[a-zA-Z] $[a-zA-Z0-9_-]* }
+  OutsideText { ![@% \t\r\n] ![@%]* }
+
+  // Macro, field and string names follow BibTeX's identifier rule: anything
+  // except whitespace and the characters that delimit syntax, and not starting
+  // with a digit (an all-digit token is a number, and `1abc` is an error in
+  // BibTeX too). Punctuation such as `.`, `:` and `+` is therefore valid in
+  // names like `j.bmj`. `@` and `\` are also excluded so a name can never
+  // swallow an entry start or a TeX escape.
+  nameIdentifier { ![0-9 \t\r\n"#%'(),={}@\\] ![ \t\r\n"#%'(),={}@\\]* }
+  // Keep the entry delimiters out of a cite key, while accepting common
+  // punctuation such as `+` in `Smith+2026` without a syntax error.
+  keyIdentifier  { ![, \t\r\n{}()%]+ }
+
+  Number { $[0-9]+ }
+  Concat { "#" }
+
+  // TeX control words must be consumed as one token. The previous `_` form
+  // highlighted only the backslash plus its first character (`\\u` in
+  // `\\url`), leaving the rest of the command as ordinary text.
+  Command { "\\" $[a-zA-Z@]+ }
+  Escape { "\\" _ }
+
+  bracedText  { ![{}\\]+ }
+  quotedText  { !["{}\\]+ }
+  parenText   { ![()\\]+ }
+  LineComment { "%" ![\n]* }
+  whitespace  { $[ \t\r\n]+ }
+
+  @precedence { Command, Escape, bracedText, quotedText }
+}
+
+@skip { whitespace | LineComment }

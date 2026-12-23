@@ -1,0 +1,2326 @@
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { api, ApiError, isAbortError } from "../api";
+import type { Comment, CommentMention, FileEntry, LatexCompletionIndex, Project, SiteConfig, User, WordCountResult } from "../types";
+import i18n from "../i18n";
+import { AlertTriangle, Highlighter, Maximize2, Minimize2, AlignLeft, BookMarked, Columns2, FileClock, FileCode2, FileText, GitBranch, GripVertical, Hash, LoaderCircle, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Play, Search, Settings, Sun, X } from "lucide-react";
+import { Group, Separator, type PanelImperativeHandle } from "react-resizable-panels";
+import { loadEditorPreferences, preferredSpellCheckProvider, saveEditorPreferences, type EditorPreferences } from "../editorPreferences";
+import { createLatexTextEdits, formatWithTexFmt, isFormattableLatexFile, isTexFmtError, reindentLatexSelection, type TexFmtFailureKind } from "../latexFormatter";
+import { BibtexFormatterError, createBibtexTextEdits, formatBibtexInWorker } from "../bibtexFormatter";
+import { formatDateTime } from "../dateTime";
+import type { CollaborationSaveReceipt, FormatLease, ProjectCollaboration } from "../collaboration";
+import { errorMessage } from "../errors";
+import { countPlainText, usesPlainTextCount, type PlainTextCount } from "../workspace/plainTextCount";
+import type { WordCountMode, WorkspaceLayout } from "../workspace/types";
+import type { CompileCleanMode } from "../workspace/useProjectCompilation";
+import { useProjectComments, type SourceSelection } from "../workspace/useProjectComments";
+import { resolvePendingCommentFocus } from "../workspace/commentNavigation";
+import { useProjectMentions } from "../workspace/useProjectMentions";
+import { DiscussionQueryProvider } from "../workspace/DiscussionQueryProvider";
+import { useProjectCollaboration } from "../workspace/useProjectCollaboration";
+import { ProjectCollaborationSession } from "../workspace/ProjectCollaborationSession";
+import { useTikzFigurePdf } from "../workspace/useTikzFigurePdf";
+import { isStandaloneTikz } from "../../shared/tikzStandalone";
+import { useProjectCompilation } from "../workspace/useProjectCompilation";
+import { isEditableTextFile, parentFolders, pathContains, useProjectFiles } from "../workspace/useProjectFiles";
+import { useSpellCheck } from "../workspace/useSpellCheck";
+import { useHarperAvailability } from "../workspace/useHarperAvailability";
+import { useChktex } from "../workspace/useChktex";
+import { canSyncSourceToPdf, useSyncTeX } from "../workspace/useSyncTeX";
+import { useWorkspaceLayout } from "../workspace/useWorkspaceLayout";
+import { useWorkspacePanelLayout } from "../workspace/useWorkspacePanelLayout";
+import type { SpellCheckIssue } from "../spellCheck";
+import { supportsChktexChecks, supportsWritingChecks } from "../../shared/writingChecks";
+import { loadPdfPreview, type WorkspacePreload } from "../workspacePreload";
+import { hasDocumentClass as hasDocumentClassInSource } from "../latexRoot";
+import { findLatexSourceIncludes } from "../../shared/latexDependencies";
+import { WorkspaceTopbar } from "../workspace/WorkspaceTopbar";
+import {
+  createPaperAnnotation,
+  deletePaperAnnotation,
+  fetchPaperAnnotations,
+  updatePaperAnnotation,
+  type PaperAnnotation,
+  type PaperAnnotationDraft,
+  type PopoverAnchor
+} from "../workspace/paperAnnotations";
+import { PaperAnnotationDrawer, PaperAnnotationPopover } from "../workspace/PaperAnnotationUI";
+import { fetchProjectActivityLogs, ProjectActivityLogDrawer } from "../workspace/ProjectActivityLogDrawer";
+import { VersionEvolutionBar, type BranchDiffSummary, type BranchStateResponse, type ProjectBranch } from "../workspace/VersionEvolutionBar";
+import { collaborationSaveState } from "../workspace/collaborationStatus";
+import { WorkspaceFilePanel } from "../workspace/WorkspaceFilePanel";
+import { WorkspaceEditorPanel } from "../workspace/WorkspaceEditorPanel";
+import type { WorkspaceFigurePdf } from "../workspace/WorkspaceEditorPanel";
+import { notifyAgentTasksChanged, useAgentAccess } from "../agents/useAgentAccess";
+import { commentAgentPrompt, type AgentPasteRequest } from "../agents/commentAgentPrompt";
+import { useAgentChanges, type PendingAgentChange } from "../agents/useAgentChanges";
+import { WorkspacePreviewPanel, type WorkspaceMarkdownPreview } from "../workspace/WorkspacePreviewPanel";
+import { WorkspaceDialogs } from "../workspace/WorkspaceDialogs";
+import { WorkspaceContextPanel } from "../workspace/WorkspaceContextPanel";
+import { moveTab } from "../workspace/editorTabOrder";
+import { createSourceCursorStore, type SourceCursorStore } from "../workspace/sourceCursorStore";
+import { createSourceCursorMemory } from "../workspace/sourceCursorMemory";
+import { createPdfViewMemory } from "../pdfViewMemory";
+import { displayedPreviewSurface, isMarkdownPath } from "../workspace/markdownPreviewUtils";
+import { useMarkdownPreviewPreference } from "../workspace/useMarkdownPreviewPreference";
+import type { DiagnosticTab, PreviewSurface, PreviewTab, ProjectOutlineItem } from "../workspace/types";
+import { workspaceOutlineForMainFile, type LoadedProjectOutline, type OutlineSourceSnapshot } from "../workspace/outlineState";
+import { LazyModal } from "../LazyLoadBoundary";
+const AgentTerminal = lazy(() => import("../workspace/AgentTerminal").then((module) => ({ default: module.AgentTerminal })));
+import type { LatexReference } from "../../shared/latexReferences";
+import type { SelectionHistoryTarget } from "../SelectionHistoryDialog";
+
+import type { DrawioEditorHandle } from "../workspace/DrawioEditor";
+import { loadDrawioEditor } from "../workspace/drawioLoader";
+import { useWorkspaceCitationImport } from "../workspace/useWorkspaceCitationImport";
+import type { QuickOpenCommand, QuickOpenMode } from "../QuickOpenDialog";
+import { formatShortcutKey } from "../shortcuts";
+import { listenForWorkspaceNavigation } from "../workspace/workspaceNavigationShortcuts";
+import { workspaceSaveShortcutMode } from "../workspace/workspaceSaveShortcut";
+import { captureFormattingSelection, matchesFormattingTarget, resolveFormattingSelection, resolveFormattingSelectionEdits, resumeFormatting, type FormattingTarget } from "../workspace/formattingTarget";
+import { FileFormatConfirmation, useFileFormatConfirmation } from "../workspace/FileFormatConfirmation";
+import { setTheme, useTheme } from "../theme";
+import { DEFAULT_TEX_FMT_CONFIG } from "../../shared/texFmt";
+
+const WordCountDialog = lazy(() => import("../workspace/WordCountDialog").then((module) => ({ default: module.WordCountDialog })));
+const DrawioEditor = lazy(loadDrawioEditor);
+
+interface FormatterRecovery { target: FormattingTarget; kind: TexFmtFailureKind; detail: string }
+interface FormattedSource { formatted: string }
+interface LoadOptions { signal?: AbortSignal; isCurrent?: () => boolean }
+// Main-document detection and the main-file fallback outline scan source text
+// only after it has settled. They do not need to run on every keystroke.
+const SOURCE_ANALYSIS_DEBOUNCE_MS = 300;
+
+interface ProjectWorkspaceProps {
+  site: SiteConfig;
+  user: User;
+  projectId: string;
+  preload: WorkspacePreload | null;
+  mentionId?: string | null;
+  onMentionTargeted?: (mentionId: string) => void;
+  onMentionsRead?: (count: number, all?: boolean) => void;
+  onBack: () => void;
+}
+
+export function ProjectWorkspace(props: ProjectWorkspaceProps) {
+  return <DiscussionQueryProvider key={`${props.user.id}:${props.projectId}`}><ProjectCollaborationSession projectId={props.projectId} user={props.user}>
+    {(collaboration) => <ProjectWorkspaceController {...props} collaboration={collaboration} />}
+  </ProjectCollaborationSession></DiscussionQueryProvider>;
+}
+
+function ProjectWorkspaceController({ site, user, projectId, preload, mentionId = null, onMentionTargeted, onMentionsRead, onBack, collaboration }: ProjectWorkspaceProps & {
+  collaboration: ProjectCollaboration;
+}) {
+  const { t } = useTranslation();
+  const currentProjectId = useRef(projectId);
+  const agentAccess = useAgentAccess(user.id, projectId);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [agentPasteRequest, setAgentPasteRequest] = useState<AgentPasteRequest | null>(null);
+  const finishAgentPaste = useCallback((id: number) => setAgentPasteRequest((current) => current?.id === id ? null : current), []);
+  // The user's own coding-agent changes, reviewed manually in the agent panel
+  // and highlighted in the editor until marked reviewed.
+  const agentChanges = useAgentChanges(user.id, projectId, agentAccess.activeCount > 0, collaboration);
+  const [activeAgentChangeId, setActiveAgentChangeId] = useState<string | null>(null);
+  /** Scroll the editor to a change without taking keyboard focus from the agent panel. */
+  const [agentChangeReveal, setAgentChangeReveal] = useState<{ id: string; path: string; nonce: number } | null>(null);
+  const agentRevealNonce = useRef(0);
+  /** Select a change in the agent panel's review, opening the panel if needed. */
+  const [agentReviewFocus, setAgentReviewFocus] = useState<{ id: string; nonce: number } | null>(null);
+  currentProjectId.current = projectId;
+  const [project, setProject] = useState<Project | null>(null);
+  const compileEngineRequest = useRef<AbortController | null>(null);
+  const [changingCompileEngineFor, setChangingCompileEngineFor] = useState<string | null>(null);
+  useEffect(() => () => { compileEngineRequest.current?.abort(); }, [projectId]);
+  const updateSharedMemberCount = useCallback((projectId: string, count: number) => {
+    setProject((current) => current?.id === projectId && current.sharedMemberCount !== count
+      ? { ...current, sharedMemberCount: count } : current);
+  }, []);
+  useEffect(() => {
+    document.title = project?.name ? `${site.siteName} | ${project.name}` : site.siteName;
+    return () => {
+      document.title = site.siteName;
+    };
+  }, [project?.name, site.siteName]);
+  const [dictionaryWords, setDictionaryWords] = useState<string[]>([]);
+  const [completionIndex, setCompletionIndex] = useState<LatexCompletionIndex | null>(null);
+  const [projectOutline, setProjectOutline] = useState<LoadedProjectOutline>({ mainFile: "", items: [] });
+  const [activeFile, setActiveFile] = useState("");
+  const drawioEditor = useRef<DrawioEditorHandle>(null);
+  const [activeMainFile, setActiveMainFile] = useState("");
+  const [branches, setBranches] = useState<ProjectBranch[]>([]);
+  const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
+  const [baseBranchId, setBaseBranchId] = useState<string | null>(null);
+  const [branchDiffSummary, setBranchDiffSummary] = useState<BranchDiffSummary>({ totalAddedLines: 0, totalDeletedLines: 0, changedFiles: [] });
+  const [branchBusy, setBranchBusy] = useState(false);
+  const [diffHighlightOn, setDiffHighlightOn] = useState<boolean>(() => {
+    try { return window.localStorage.getItem("texlite:vdiff-highlight") !== "0"; } catch { return true; }
+  });
+  const [baseFileContent, setBaseFileContent] = useState<string | null>(null);
+  const [baseFileBranchLabel, setBaseFileBranchLabel] = useState<string>("");
+  const [content, setContent] = useState("");
+  const [analysisSource, setAnalysisSource] = useState<OutlineSourceSnapshot>({ filePath: "", content: "" });
+  const [rootIncludeState, setRootIncludeState] = useState<{ path: string; hasIncludes: boolean }>({ path: "", hasIncludes: false });
+  const [loadedFile, setLoadedFile] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [saveState, setSaveState] = useState("editor.saved");
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const lastSavedAtRef = useRef(lastSavedAt);
+  lastSavedAtRef.current = lastSavedAt;
+  const sourceCursorStoreRef = useRef<SourceCursorStore | null>(null);
+  if (!sourceCursorStoreRef.current) sourceCursorStoreRef.current = createSourceCursorStore();
+  const sourceCursorStore = sourceCursorStoreRef.current;
+  const cursorMemory = useMemo(() => createSourceCursorMemory(user.id, projectId), [user.id, projectId]);
+  const pdfViewMemory = useMemo(() => createPdfViewMemory(user.id, projectId, activeMainFile), [user.id, projectId, activeMainFile]);
+  const [previewTab, setPreviewTab] = useState<Exclude<PreviewSurface, "markdown">>("pdf");
+  const [diagnosticTab, setDiagnosticTab] = useState<DiagnosticTab>("log");
+  const selectPreviewTab = (next: PreviewTab | "diagnostics"): void => {
+    if (next === "pdf") {
+      setPreviewTab("pdf");
+      return;
+    }
+    if (next === "diagnostics") {
+      setPreviewTab("diagnostics");
+      return;
+    }
+    setDiagnosticTab(next);
+    setPreviewTab("diagnostics");
+  };
+  const { workspaceLayout, setWorkspaceLayout, phone } = useWorkspaceLayout(user.id, projectId);
+  const siteTheme = useTheme();
+  const [markdownPreferred, setMarkdownPreferred] = useMarkdownPreviewPreference(user.id, projectId);
+  const markdownActive = isMarkdownPath(activeFile);
+  const previewSurface = displayedPreviewSurface(previewTab, markdownActive, markdownPreferred);
+  /** A tab chosen in the preview header, which also records the Markdown preference. */
+  const choosePreviewSurface = (next: PreviewTab | PreviewSurface): void => {
+    if (next === "markdown") setMarkdownPreferred(true);
+    else if (next === "pdf" && markdownActive) setMarkdownPreferred(false);
+    selectPreviewTab(next === "markdown" ? "pdf" : next);
+  };
+  const [markdownReveal, setMarkdownReveal] = useState<{ line: number; nonce: number } | null>(null);
+  const [phoneFilesOpen, setPhoneFilesOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [selection, setSelectionState] = useState<SourceSelection>({ selectedText: "", startOffset: 0, endOffset: 0 });
+  const selectionRef = useRef<SourceSelection>({ selectedText: "", startOffset: 0, endOffset: 0 });
+  const setSelection = (next: SourceSelection): void => {
+    const current = selectionRef.current;
+    if (current.selectedText === next.selectedText
+      && current.startOffset === next.startOffset
+      && current.endOffset === next.endOffset) return;
+    selectionRef.current = next;
+    setSelectionState(next);
+  };
+  const [sidePanel, setSidePanel] = useState<"comments" | "settings" | null>(null);
+  const [commentsHost, setCommentsHost] = useState<HTMLDivElement | null>(null);
+  const [singleCommentId, setSingleCommentId] = useState<string | null>(null);
+  const [targetMention, setTargetMention] = useState<CommentMention | null>(null);
+  const [pendingCommentFocus, setPendingCommentFocus] = useState<Comment | null>(null);
+  // Drawer-only focus must not select the entire annotated range in the editor.
+  const [sourceCommentTarget, setSourceCommentTarget] = useState<{ id: string; filePath: string; nonce: number } | null>(null);
+  const [filesCollapsed, setFilesCollapsed] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [gitOpen, setGitOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [selectionHistoryTarget, setSelectionHistoryTarget] = useState<SelectionHistoryTarget | null>(null);
+  const [citationLibraryOpen, setCitationLibraryOpen] = useState(false);
+  const [cleanMode, setCleanMode] = useState<CompileCleanMode | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [vimActiveFile, setVimActiveFile] = useState<string | null>(null);
+  const [quickOpenRequest, setQuickOpenRequest] = useState<{ mode: QuickOpenMode; nonce: number }>({ mode: "files", nonce: 0 });
+  const openQuickOpenInMode = useCallback((mode: QuickOpenMode) => {
+    setQuickOpenRequest((current) => ({ mode, nonce: current.nonce + 1 }));
+    setQuickOpen(true);
+  }, []);
+  const [tikzGalleryOpen, setTikzGalleryOpen] = useState(false);
+  const [projectSearchOpen, setProjectSearchOpen] = useState(false);
+  const [wordCountOpen, setWordCountOpen] = useState(false);
+  const [wordCountMode, setWordCountMode] = useState<WordCountMode>("full");
+  const [wordCountPath, setWordCountPath] = useState("");
+  const [wordCountBusy, setWordCountBusy] = useState(false);
+  const [wordCountError, setWordCountError] = useState("");
+  const [wordCountResult, setWordCountResult] = useState<WordCountResult | null>(null);
+  const [wordCountPlainResult, setWordCountPlainResult] = useState<PlainTextCount | null>(null);
+  const [formatting, setFormatting] = useState(false);
+  const [formatterRecovery, setFormatterRecovery] = useState<FormatterRecovery | null>(null);
+  const formatterRecoveryRef = useRef(formatterRecovery);
+  formatterRecoveryRef.current = formatterRecovery;
+  useEffect(() => () => { formatterRecoveryRef.current = null; }, []);
+  const [permissionDowngradeBusy, setPermissionDowngradeBusy] = useState(false);
+  const [permissionDowngradeError, setPermissionDowngradeError] = useState("");
+  const [editorPreferences, setEditorPreferences] = useState<EditorPreferences>(() => loadEditorPreferences(user.id, projectId));
+  useEffect(() => {
+    const root = document.documentElement;
+    const value = editorPreferences.showTooltips ? "on" : "off";
+    root.setAttribute("data-texlite-tooltips", value);
+    return () => {
+      // Do not clear a value installed by a subsequently mounted workspace.
+      if (root.getAttribute("data-texlite-tooltips") === value) root.removeAttribute("data-texlite-tooltips");
+    };
+  }, [editorPreferences.showTooltips]);
+  const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const openTabsRef = useRef<string[]>([]);
+  openTabsRef.current = openTabs;
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const filesPanel = useRef<PanelImperativeHandle>(null);
+  const localEditSequence = useRef(0);
+  const persistedEditSequence = useRef(0);
+  const activeFileRef = useRef("");
+  const activeMainFileRef = useRef("");
+  const openSourceFileRef = useRef<(path: string) => void>(() => undefined);
+  const workspaceLayoutRef = useRef<WorkspaceLayout>(workspaceLayout);
+  const projectLoadSequence = useRef(0);
+  const completionRequest = useRef<AbortController | null>(null);
+  const completionScopeProject = useRef<string | null>(null);
+  const outlineRequest = useRef<AbortController | null>(null);
+  const dictionaryRequest = useRef<AbortController | null>(null);
+  const refreshRequest = useRef<AbortController | null>(null);
+  const wordCountRequest = useRef<AbortController | null>(null);
+  const mentionTargetRequest = useRef<AbortController | null>(null);
+  const referenceNavigationRequest = useRef<AbortController | null>(null);
+  const handledMentionTargetId = useRef<string | null>(null);
+  const formattingRef = useRef(false);
+  const formattingTaskRef = useRef<Promise<void> | null>(null);
+  const onBackRef = useRef(onBack);
+  const onMentionTargetedRef = useRef(onMentionTargeted);
+  const onMentionsReadRef = useRef(onMentionsRead);
+  onBackRef.current = onBack;
+  onMentionTargetedRef.current = onMentionTargeted;
+  onMentionsReadRef.current = onMentionsRead;
+  activeFileRef.current = activeFile;
+  activeMainFileRef.current = activeMainFile;
+  workspaceLayoutRef.current = workspaceLayout;
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 3_000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const updateSourceCursor = useCallback((line: number, column: number, offset = 0) => {
+    sourceCursorStore.update(line, column, offset);
+  }, [sourceCursorStore]);
+
+  useEffect(() => () => sourceCursorStore.dispose(), [sourceCursorStore]);
+  useEffect(() => {
+    window.addEventListener("pagehide", cursorMemory.flush);
+    return () => {
+      window.removeEventListener("pagehide", cursorMemory.flush);
+      cursorMemory.flush();
+    };
+  }, [cursorMemory]);
+
+  useEffect(() => () => {
+    referenceNavigationRequest.current?.abort();
+    referenceNavigationRequest.current = null;
+  }, []);
+
+  const updateOpenTabs = (updater: (current: string[]) => string[]) => {
+    const current = openTabsRef.current;
+    const next = updater(current);
+    if (next === current) return;
+    openTabsRef.current = next;
+    setOpenTabs(next);
+  };
+
+  useEffect(() => {
+    // ProjectWorkspace can stay mounted while the route changes. Never carry
+    // tabs from the previous project into the new file tree.
+    openTabsRef.current = [];
+    setOpenTabs([]);
+    setFormatterRecovery(null);
+    setSelectionHistoryTarget(null);
+    wordCountRequest.current?.abort();
+    wordCountRequest.current = null;
+    mentionTargetRequest.current?.abort();
+    mentionTargetRequest.current = null;
+    referenceNavigationRequest.current?.abort();
+    referenceNavigationRequest.current = null;
+    handledMentionTargetId.current = null;
+    setTargetMention(null);
+    setPendingCommentFocus(null);
+    setSourceCommentTarget(null);
+    setWordCountOpen(false);
+    setWordCountBusy(false);
+    setWordCountError("");
+    setWordCountResult(null);
+    setWordCountPlainResult(null);
+  }, [projectId]);
+
+  const closeTab = (tabPath: string) => {
+    const current = openTabsRef.current;
+    const index = current.indexOf(tabPath);
+    if (index < 0) return;
+    const nextTabs = current.filter((p) => p !== tabPath);
+    openTabsRef.current = nextTabs;
+    setOpenTabs(nextTabs);
+    if (activeFileRef.current !== tabPath) return;
+    const nextActive = nextTabs.length > 0
+      ? nextTabs[Math.min(index, nextTabs.length - 1)]
+      : project?.mainFile ?? "";
+    setActiveFile(nextActive);
+  };
+
+  const {
+    status: collaborationStatus,
+    synced: collaborationSynced,
+    activeSessions,
+    formatLeaseStates,
+    compileState,
+    setCompileState,
+    filesEvent,
+    persistedSourceSizes,
+    commentsRevision,
+    historyWarning,
+    dictionaryRevision,
+    compilerSettingsRevision,
+    localDraftReady,
+    permission: collaborationPermission,
+    reconnect: reconnectCollaboration,
+    protocolUpgradeRequired,
+    draftResetFailed,
+    permissionDowngrade,
+    dismissPermissionDowngrade: dismissLocalDraftNotice,
+    discardLocalDraft
+  } = useProjectCollaboration(collaboration, activeMainFile, project?.permission ?? "read", project?.id === projectId);
+
+  const { unreadMentions, mentionsError, markMentionRead, markAllMentionsRead } = useProjectMentions(projectId, commentsRevision, setError,
+    (count, all) => onMentionsReadRef.current?.(count, all));
+
+  const {
+    pdfTarget, pdfViewport, sourceJump, setPdfViewport, resetPdfViewport, clearPdfViewport,
+    jumpToSource, finishSourceJump, syncSourceToPdf, syncPdfToSource, syncVisiblePdfToSource
+  } = useSyncTeX({
+    projectId,
+    mainFile: activeMainFile,
+    activeFile,
+    onOpenSourceFile: (path) => openSourceFileRef.current(path),
+    onError: setError,
+    onShowPdf: () => {
+      selectPreviewTab("pdf");
+      if (phone) setWorkspaceLayout("pdf-only");
+    },
+    onShowEditor: () => {
+      if (workspaceLayoutRef.current === "pdf-only") setWorkspaceLayout("editor-pdf");
+    }
+  });
+
+  const writingSourceReady = Boolean(project && activeFile && loadedFile === activeFile && collaborationSynced);
+  const chktexActive = writingSourceReady && Boolean(project?.chktexEnabled) && supportsChktexChecks(activeFile);
+  const harper = useHarperAvailability(projectId, project?.id === projectId &&
+    (sidePanel === "settings" || (editorPreferences.spellCheck && editorPreferences.spellCheckProvider !== "browser")));
+  const spellingActive = project?.id === projectId && loadedFile === activeFile && editorPreferences.spellCheck && supportsWritingChecks(activeFile);
+  const harperAvailable = harper.status === "available";
+  const spellingProvider = preferredSpellCheckProvider(editorPreferences.spellCheckProvider, harperAvailable);
+  const harperActive = writingSourceReady && spellingActive && spellingProvider === "harper" && harperAvailable;
+  const chktex = useChktex({
+    active: chktexActive,
+    projectId,
+    activeFile,
+    content
+  });
+
+  const spellCheck = useSpellCheck({
+    active: harperActive || chktexActive,
+    harperEnabled: harperActive,
+    projectId,
+    activeFile,
+    content,
+    dictionaryWords,
+    chktex
+  });
+
+  useEffect(() => {
+    setEditorPreferences(loadEditorPreferences(user.id, projectId));
+  }, [user.id, projectId]);
+
+  const updateEditorContent = (next: string) => {
+    setContent(next);
+  };
+
+  useEffect(() => {
+    if (!activeFile || loadedFile !== activeFile) {
+      setAnalysisSource((current) => current.filePath || current.content ? { filePath: "", content: "" } : current);
+      return;
+    }
+    const filePath = activeFile;
+    const snapshot = content;
+    const timer = window.setTimeout(() => {
+      setAnalysisSource((current) => current.filePath === filePath && current.content === snapshot
+        ? current
+        : { filePath, content: snapshot });
+    }, SOURCE_ANALYSIS_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [activeFile, loadedFile, content]);
+
+  useLayoutEffect(() => {
+    activeFileRef.current = activeFile;
+    sourceCursorStore.reset();
+    setSelection({ selectedText: "", startOffset: 0, endOffset: 0 });
+  }, [activeFile, sourceCursorStore]);
+
+  useEffect(() => {
+    if (!editorPreferences.openFilesInTabs) {
+      if (openTabsRef.current.length > 0) {
+        openTabsRef.current = [];
+        setOpenTabs([]);
+      }
+      return;
+    }
+    if (activeFile) {
+      updateOpenTabs((current) => current.includes(activeFile) ? current : [...current, activeFile]);
+    }
+  }, [activeFile, editorPreferences.openFilesInTabs, projectId]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (collaborationStatus !== "disconnected") return;
+    const controller = new AbortController();
+    void api<{ project: Project }>(`/api/projects/${projectId}`, { signal: controller.signal })
+      .then(({ project: currentProject }) => {
+        if (!controller.signal.aborted) {
+          setProject(currentProject);
+          setError("");
+        }
+      })
+      .catch((error) => {
+        if (isAbortError(error)) return;
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          setError(errorMessage(error));
+          onBackRef.current();
+          return;
+        }
+        setError(t("errors.collaborationUnavailable"));
+      });
+    return () => controller.abort();
+  }, [collaborationStatus, projectId, t]);
+
+  const loadCompletionIndex = async (options: LoadOptions = {}, mainFile = activeMainFileRef.current) => {
+    completionRequest.current?.abort();
+    completionRequest.current = null;
+    const controller = options.signal ? null : new AbortController();
+    if (controller) completionRequest.current = controller;
+    try {
+      const query = mainFile ? `?mainFile=${encodeURIComponent(mainFile)}` : "";
+      const result = await api<{ index: LatexCompletionIndex }>(`/api/projects/${projectId}/completions${query}`, { signal: options.signal ?? controller?.signal });
+      if (!options.isCurrent || options.isCurrent()) setCompletionIndex(result.index);
+    } catch (error) {
+      if (isAbortError(error)) return;
+      if (!options.isCurrent || options.isCurrent()) setCompletionIndex(null);
+    } finally {
+      if (controller && completionRequest.current === controller) completionRequest.current = null;
+    }
+  };
+  const loadProjectOutline = async (options: LoadOptions = {}, mainFile = activeMainFileRef.current) => {
+    outlineRequest.current?.abort();
+    outlineRequest.current = null;
+    const controller = options.signal ? null : new AbortController();
+    if (controller) outlineRequest.current = controller;
+    try {
+      const query = mainFile ? `?mainFile=${encodeURIComponent(mainFile)}` : "";
+      const result = await api<{ outline: ProjectOutlineItem[] }>(`/api/projects/${projectId}/outline${query}`, { signal: options.signal ?? controller?.signal });
+      // A slow response for a root the user has since left must not replace
+      // the current main document's outline.
+      if ((!options.isCurrent || options.isCurrent()) && activeMainFileRef.current === mainFile) {
+        setProjectOutline({ mainFile, items: result.outline });
+      }
+    } catch (error) {
+      // Keep the last successfully loaded outline on a transient failure.
+      // The scoped resolver below will never substitute another open file's
+      // headings for this root document.
+      if (isAbortError(error)) return;
+    } finally {
+      if (controller && outlineRequest.current === controller) outlineRequest.current = null;
+    }
+  };
+  const loadDictionary = async (options: LoadOptions = {}) => {
+    dictionaryRequest.current?.abort();
+    dictionaryRequest.current = null;
+    const controller = options.signal ? null : new AbortController();
+    if (controller) dictionaryRequest.current = controller;
+    try {
+      const result = await api<{ words: string[] }>(`/api/projects/${projectId}/dictionary`, { signal: options.signal ?? controller?.signal });
+      if (!options.isCurrent || options.isCurrent()) setDictionaryWords(result.words);
+    } catch (error) {
+      if (isAbortError(error)) return;
+      if (!options.isCurrent || options.isCurrent()) setDictionaryWords([]);
+    } finally {
+      if (controller && dictionaryRequest.current === controller) dictionaryRequest.current = null;
+    }
+  };
+  useEffect(() => {
+    let cancelled = false;
+    const sequence = ++projectLoadSequence.current;
+    const controller = new AbortController();
+    const isCurrent = () => !cancelled && projectLoadSequence.current === sequence;
+    let projectLoaded = false;
+    let initialMainFile = "";
+    setProject(null); setFiles([]); setProjectOutline({ mainFile: "", items: [] }); setActiveFile(""); setActiveMainFile(""); setRootIncludeState({ path: "", hasIncludes: false }); setContent(""); setLoadedFile(""); setCompileState(null);
+    clearPdfViewport(); setCompletionIndex(null); setDictionaryWords([]);
+    void loadPdfPreview();
+    const projectRequest = (preload?.projectId === projectId
+      ? preload.project
+      : api<{ project: Project }>(`/api/projects/${projectId}`, { signal: controller.signal })).then((result) => {
+      if (!isCurrent()) return;
+      projectLoaded = true;
+      initialMainFile = result.project.mainFile;
+      setProject(result.project);
+      setActiveFile(result.project.mainFile);
+      activeMainFileRef.current = result.project.mainFile;
+      setActiveMainFile(result.project.mainFile);
+      setExpandedFolders(new Set(parentFolders(result.project.mainFile)));
+    }).catch((e) => { if (isCurrent()) setError(errorMessage(e)); });
+    const filesLoadRequest = api<{ files: FileEntry[] }>(`/api/projects/${projectId}/files`, { signal: controller.signal })
+      .then((result) => { if (isCurrent()) setFiles(result.files); })
+      .catch((e) => { if (isCurrent()) setError(errorMessage(e)); });
+    let deferredTimer: number | null = null;
+    void Promise.allSettled([projectRequest, filesLoadRequest]).then(() => {
+      if (!isCurrent() || !projectLoaded) return;
+      // Completion indexing reads the whole project. Let the critical editor
+      // and retained-PDF requests finish and paint before starting these.
+      deferredTimer = window.setTimeout(() => {
+        if (!isCurrent()) return;
+        void Promise.all([
+          loadCompletionIndex({ signal: controller.signal, isCurrent }, activeMainFileRef.current || initialMainFile),
+          loadDictionary({ signal: controller.signal, isCurrent })
+        ]);
+      }, 0);
+    });
+    return () => {
+      cancelled = true;
+      if (deferredTimer !== null) window.clearTimeout(deferredTimer);
+      controller.abort();
+      completionRequest.current?.abort(); completionRequest.current = null;
+      outlineRequest.current?.abort(); outlineRequest.current = null;
+      dictionaryRequest.current?.abort(); dictionaryRequest.current = null;
+      refreshRequest.current?.abort(); refreshRequest.current = null;
+    };
+  }, [projectId, preload]);
+
+  // Completion candidates depend on the root document selected by this user:
+  // another root can declare an entirely different bibliography. The initial
+  // project load remains deferred above so PDF and editor paint first; only
+  // later root changes trigger an immediate scoped refresh.
+  useEffect(() => {
+    if (!project || !activeMainFile) return;
+    if (completionScopeProject.current !== projectId) {
+      completionScopeProject.current = projectId;
+      return;
+    }
+    void loadCompletionIndex({}, activeMainFile);
+  }, [activeMainFile, project?.id, projectId]);
+
+  // Typing does not update the project index. Labels and citation keys added in
+  // one file are needed in the next one, and the server flushes before reading.
+  useEffect(() => {
+    if (project && activeFile) void loadCompletionIndex();
+  }, [activeFile]);
+
+  // A project-list @ badge carries one notification id in the route. Resolve
+  // it to a real file/thread here, but deliberately do not mark it read: that
+  // remains an explicit action in the source-comments panel.
+  useEffect(() => {
+    if (!mentionId || !project) return;
+    mentionTargetRequest.current?.abort();
+    const controller = new AbortController();
+    mentionTargetRequest.current = controller;
+    void api<{ mention: CommentMention }>(`/api/projects/${projectId}/mentions/${encodeURIComponent(mentionId)}`, { signal: controller.signal })
+      .then(({ mention }) => {
+        if (controller.signal.aborted) return;
+        setTargetMention(mention);
+        setSingleCommentId(null);
+        setSidePanel("comments");
+        setActiveFile(mention.filePath);
+        onMentionTargetedRef.current?.(mention.id);
+      })
+      .catch((mentionError) => {
+        if (isAbortError(mentionError) || controller.signal.aborted) return;
+        setError(errorMessage(mentionError));
+        onMentionTargetedRef.current?.(mentionId);
+      })
+      .finally(() => {
+        if (mentionTargetRequest.current === controller) mentionTargetRequest.current = null;
+      });
+    return () => controller.abort();
+  }, [mentionId, project?.id, projectId]);
+
+  useEffect(() => {
+    if (dictionaryRevision) void loadDictionary();
+  }, [dictionaryRevision, projectId]);
+
+  useEffect(() => {
+    if (!compilerSettingsRevision) return;
+    const controller = new AbortController();
+    void api<{ project: Project }>(`/api/projects/${projectId}`, { signal: controller.signal })
+      .then(({ project: currentProject }) => {
+        if (controller.signal.aborted) return;
+        setProject((current) => current
+          ? { ...current, engine: currentProject.engine, chktexEnabled: currentProject.chktexEnabled, texFmtConfig: currentProject.texFmtConfig }
+          : currentProject);
+      })
+      .catch((error) => { if (!isAbortError(error)) setError(errorMessage(error)); });
+    return () => controller.abort();
+  }, [compilerSettingsRevision, projectId]);
+
+  useEffect(() => {
+    if (!project || collaborationStatus !== "connected" || collaborationPermission === project.permission) return;
+    // A server-side member update can change an already-open editor from edit
+    // to read-only without waiting for the next API request.
+    setProject((current) => current ? { ...current, permission: collaborationPermission } : current);
+  }, [collaborationPermission, project?.permission]);
+
+  useEffect(() => {
+    if (!filesEvent) return;
+    const deletedActiveFile = filesEvent.kind === "delete" && Boolean(filesEvent.path)
+      && pathContains(filesEvent.path!, activeFileRef.current);
+    const deletedCompileTarget = filesEvent.kind === "delete" && Boolean(filesEvent.path)
+      && pathContains(filesEvent.path!, activeMainFileRef.current);
+    if (filesEvent.kind === "move" && filesEvent.source && filesEvent.destination) {
+      agentChanges.refresh();
+      const source = filesEvent.source;
+      const destination = filesEvent.destination;
+      cursorMemory.move(source, destination);
+      const remap = (value: string) => value === source
+        ? destination
+        : value.startsWith(`${source}/`) ? `${destination}${value.slice(source.length)}` : value;
+      setActiveFile((current) => remap(current));
+      setActiveMainFile((current) => remap(current));
+      setSelectedFolder((current) => current ? remap(current) : current);
+      setSelectedFile((current) => current ? remap(current) : current);
+      updateOpenTabs((current) => current.map(remap));
+    }
+    if (deletedActiveFile) {
+      setActiveFile("");
+      setLoadedFile("");
+      updateEditorContent("");
+      setNotice(t("editor.fileDeletedByCollaborator", { path: filesEvent.path }));
+    }
+    if (filesEvent.kind === "delete" && filesEvent.path) {
+      cursorMemory.remove(filesEvent.path);
+      agentChanges.forgetPath(filesEvent.path);
+      setDrawioPath((current) => current && pathContains(filesEvent.path!, current) ? null : current);
+      setSelectedFolder((current) => current && pathContains(filesEvent.path!, current) ? null : current);
+      setSelectedFile((current) => pathContains(filesEvent.path!, current) ? "" : current);
+      setResourcePreview((current) => current && pathContains(filesEvent.path!, current.path) ? null : current);
+      updateOpenTabs((current) => current.filter((filePath) => !pathContains(filesEvent.path!, filePath)));
+    }
+    refreshRequest.current?.abort();
+    const controller = new AbortController();
+    refreshRequest.current = controller;
+    void Promise.all([
+      loadFiles({ signal: controller.signal }),
+      api<{ project: Project }>(`/api/projects/${projectId}`, { signal: controller.signal })
+    ]).then(([nextFiles, projectResult]) => {
+      setProject(projectResult.project);
+      if (deletedCompileTarget) setActiveMainFile(projectResult.project.mainFile);
+      if (deletedActiveFile && nextFiles) {
+        const fallback = nextFiles.find((entry) => entry.type === "file" && entry.path === projectResult.project.mainFile)
+          ?? nextFiles.find((entry) => entry.type === "file" && isEditableTextFile(entry.path, entry.textContent)
+            && (entry.size ?? 0) <= site.maxCollaborativeFileSizeMB * 1024 * 1024);
+        setActiveFile(fallback?.path ?? "");
+      }
+      void loadCompletionIndex({ signal: controller.signal });
+      void loadProjectOutline({ signal: controller.signal }, deletedCompileTarget ? projectResult.project.mainFile : activeMainFileRef.current);
+    }).catch((error) => { if (!isAbortError(error)) return; })
+      .finally(() => { if (refreshRequest.current === controller) refreshRequest.current = null; });
+  }, [filesEvent?.revision]);
+
+  useEffect(() => {
+    collaboration.setActiveFile(activeFile);
+    if (!activeFile) return;
+    setLoadedFile(""); setSaveState("editor.loading");
+    const sharedText = collaboration.getText(activeFile);
+    const updateContent = (_event?: unknown, transaction?: { local: boolean }) => {
+      updateEditorContent(sharedText.toString());
+      setLoadedFile(activeFile);
+      if (transaction?.local && project?.permission !== "read") {
+        localEditSequence.current += 1;
+        setDirty(true);
+        setSaveState("editor.pending");
+      } else if (localEditSequence.current <= persistedEditSequence.current) {
+        setSaveState(lastSavedAtRef.current ? "editor.savedAt" : "editor.saved");
+      }
+    };
+    sharedText.observe(updateContent);
+    if (collaborationSynced || localDraftReady) updateContent();
+    return () => {
+      sharedText.unobserve(updateContent);
+    };
+  }, [activeFile, collaboration, collaborationSynced, localDraftReady, project?.permission]);
+
+  const persistPendingEdits = async (): Promise<CollaborationSaveReceipt> => {
+    if (!collaborationSynced) throw new Error("Collaboration is not synchronized");
+    const sequence = localEditSequence.current;
+    const receipt = await collaboration.flush();
+    persistedEditSequence.current = Math.max(persistedEditSequence.current, sequence);
+    setLastSavedAt(receipt.persistedAt);
+    if (/\.tex$/i.test(activeFileRef.current)) void loadProjectOutline();
+    if (localEditSequence.current === sequence) {
+      setDirty(false);
+      setSaveState("editor.savedAt");
+    } else {
+      setSaveState("editor.pending");
+    }
+    return receipt;
+  };
+
+  useEffect(() => {
+    if ((!dirty && !collaboration.hasRecoveredWritableDraft) || !activeFile) return;
+    if (!collaborationSynced || collaborationPermission === "read") return;
+    setSaveState("editor.pending");
+    const timer = window.setTimeout(() => {
+      setSaveState("editor.saving");
+      void persistPendingEdits().catch(() => {
+        setSaveState("editor.saveFailed");
+      });
+    }, 750);
+    return () => window.clearTimeout(timer);
+  }, [content, dirty, activeFile, collaborationSynced, collaborationPermission, collaboration, localDraftReady]);
+
+  const save = async (): Promise<boolean> => {
+    if (!project || project.permission === "read" || !collaborationSynced || !activeFile) return false;
+    setSaveState("editor.saving");
+    try {
+      await persistPendingEdits();
+      void loadCompletionIndex();
+      return true;
+    } catch (saveError) {
+      setSaveState("editor.saveFailed");
+      setError(errorMessage(saveError) || t("errors.collaborationUnavailable"));
+      return false;
+    }
+  };
+  const plainWordCount = usesPlainTextCount(activeFile);
+  const requestWordCount = async (mode: WordCountMode): Promise<void> => {
+    if (!project || wordCountBusy) return;
+    const filePath = mode === "full" && !plainWordCount
+      ? (activeMainFileRef.current || project.mainFile)
+      : activeFileRef.current;
+    const selectedText = mode === "selection" ? selectionRef.current.selectedText : "";
+    if (!filePath) return;
+    if (mode === "selection" && (!selectedText.trim() || !(plainWordCount || /\.(?:tex|sty|cls)$/i.test(filePath)))) {
+      setNotice(t("editor.wordCountSelectionEmpty"));
+      return;
+    }
+    if (plainWordCount) {
+      if (mode === "full" && loadedFile !== activeFile) return;
+      setWordCountMode(mode);
+      setWordCountPath(filePath);
+      setWordCountResult(null);
+      setWordCountError("");
+      setWordCountPlainResult(countPlainText(mode === "full" ? content : selectedText));
+      setWordCountOpen(true);
+      return;
+    }
+    wordCountRequest.current?.abort();
+    const controller = new AbortController();
+    wordCountRequest.current = controller;
+    setWordCountMode(mode);
+    setWordCountPath(filePath);
+    setWordCountResult(null);
+    setWordCountPlainResult(null);
+    setWordCountError("");
+    setWordCountOpen(true);
+    setWordCountBusy(true);
+    try {
+      // A full-document count reads the persisted project tree. Flush the
+      // current editor first when possible so the result includes this tab's
+      // latest edit; the route performs a second consistency check for peers.
+      if (mode === "full" && dirty && project.permission !== "read") {
+        const saved = await save();
+        if (!saved) throw new Error(t("editor.wordCountSaveRequired"));
+      }
+      const payload = mode === "selection"
+        ? { mode, path: filePath, source: selectedText }
+        : { mode, mainFile: filePath };
+      const result = await api<WordCountResult>(`/api/projects/${projectId}/word-count`, {
+        method: "POST", body: JSON.stringify(payload), signal: controller.signal
+      });
+      if (controller.signal.aborted) return;
+      setWordCountResult(result);
+    } catch (countError) {
+      if (isAbortError(countError)) return;
+      if (!controller.signal.aborted) setWordCountError(errorMessage(countError));
+    } finally {
+      if (wordCountRequest.current === controller) {
+        wordCountRequest.current = null;
+        setWordCountBusy(false);
+      }
+    }
+  };
+  const projectTexFmtConfig = project?.texFmtConfig ?? DEFAULT_TEX_FMT_CONFIG;
+  const joinParagraphLines = (path: string) => editorPreferences.joinParagraphLines && /\.tex$/i.test(path);
+  const formatSource = async (filePath: string, source: string, texFmtConfig = projectTexFmtConfig, prefix = ""): Promise<FormattedSource> => {
+    if (/\.bib$/i.test(filePath)) {
+      try {
+        return { formatted: await formatBibtexInWorker(source, site.maxCitationBibtexBytes) };
+      } catch (formatError) {
+        if (!(formatError instanceof BibtexFormatterError)) throw formatError;
+        if (formatError.kind === "too-large") {
+          throw new Error(t("citationLibrary.fileTooLarge", { size: `${Math.round(site.maxCitationBibtexBytes / 1024)} KB` }));
+        }
+        if (formatError.kind === "invalid") throw new Error(t("citationLibrary.fileInvalid"));
+        throw new Error(t(formatError.kind === "timeout" ? "editor.bibtexFormatterTimeout" : "editor.bibtexFormatterUnavailable"));
+      }
+    }
+    const result = await formatWithTexFmt(source, texFmtConfig, joinParagraphLines(filePath) ? prefix : undefined);
+    return { formatted: result.output };
+  };
+  const createSourceTextEdits = async (filePath: string, source: string, formatted: string) => {
+    if (!/\.bib$/i.test(filePath)) return createLatexTextEdits(source, formatted);
+    try { return await createBibtexTextEdits(source, formatted); }
+    catch (diffError) {
+      if (!(diffError instanceof BibtexFormatterError)) throw diffError;
+      throw new Error(t(diffError.kind === "timeout" ? "editor.bibtexFormatterTimeout" : "editor.bibtexFormatterUnavailable"));
+    }
+  };
+  const sameFormattingFile = (filePath: string) => !formattingContext.current.drawioPath && activeFileRef.current === filePath;
+  const formatCurrentFile = async (filePath: string, texFmtConfig?: string, retryTarget?: FormattingTarget): Promise<void> => {
+    if (!project || project.permission === "read" || !collaborationSynced || formattingRef.current
+      || !isFormattableLatexFile(filePath) || !sameFormattingFile(filePath)) return;
+    const sharedText = retryTarget?.text ?? collaboration.getText(filePath);
+    formattingRef.current = true;
+    setFormatting(true);
+    let finishFormattingTask: () => void = () => {};
+    const formattingTask = new Promise<void>((resolve) => { finishFormattingTask = resolve; });
+    formattingTaskRef.current = formattingTask;
+    let lease: FormatLease | null = null;
+    try {
+      // Acquire before taking the source snapshot. Other formatters queue on
+      // this file, while ordinary Yjs editing remains available.
+      lease = await collaboration.acquireFormatLease(filePath);
+      const source = sharedText.toString();
+      const { formatted } = await formatSource(filePath, source, texFmtConfig);
+      if (!sameFormattingFile(filePath) || sharedText.toString() !== source) {
+        setError(t("editor.formatSourceChanged"));
+        return;
+      }
+      // Renew before the potentially expensive diff. The formatter and diff
+      // each have their own timeout, so a single initial lease could expire
+      // before the final apply confirmation.
+      await lease.confirm();
+      const edits = await createSourceTextEdits(filePath, source, formatted);
+      if (!sameFormattingFile(filePath) || sharedText.toString() !== source) {
+        setError(t("editor.formatSourceChanged"));
+        return;
+      }
+      await lease.confirm();
+      if (!sameFormattingFile(filePath) || sharedText.toString() !== source) {
+        setError(t("editor.formatSourceChanged"));
+        return;
+      }
+      if (edits.length) collaboration.applyTextEdits(filePath, edits);
+      if (edits.length) await persistPendingEdits();
+      setFormatterRecovery(null);
+      setError("");
+      setNotice(t("editor.formatFileComplete"));
+    } catch (formatError) {
+      if (isTexFmtError(formatError)) {
+        setFormatterRecovery({ target: { path: filePath, text: sharedText }, kind: formatError.kind, detail: formatError.message });
+        setError("");
+      } else setError(t("editor.formatFileFailed", { message: errorMessage(formatError) }));
+    } finally {
+      if (lease) await lease.release();
+      formattingRef.current = false;
+      setFormatting(false);
+      finishFormattingTask();
+      if (formattingTaskRef.current === formattingTask) formattingTaskRef.current = null;
+    }
+  };
+  const formatBeforeCompile = async (): Promise<void> => {
+    if (!editorPreferences.formatOnCompile || !project || project.permission === "read"
+      || !collaborationSynced || !isFormattableLatexFile(activeFileRef.current) || formattingRef.current) return;
+    const filePath = activeFileRef.current;
+    if (!sameFormattingFile(filePath)) return;
+    const sharedText = collaboration.getText(filePath);
+    formattingRef.current = true;
+    setFormatting(true);
+    let lease: FormatLease | null = null;
+    try {
+      lease = await collaboration.acquireFormatLease(filePath);
+      const source = sharedText.toString();
+      const { formatted } = await formatSource(filePath, source);
+      await lease.confirm();
+      const edits = await createSourceTextEdits(filePath, source, formatted);
+      if (!sameFormattingFile(filePath) || sharedText.toString() !== source) {
+        throw new Error(t("editor.formatSourceChanged"));
+      }
+      await lease.confirm();
+      if (!sameFormattingFile(filePath) || sharedText.toString() !== source) {
+        throw new Error(t("editor.formatSourceChanged"));
+      }
+      if (edits.length) collaboration.applyTextEdits(filePath, edits);
+      // Keep the lease until the formatter's Yjs update is durable. The
+      // compile save that follows may still issue its normal idempotent flush.
+      if (edits.length) await collaboration.flush();
+      setFormatterRecovery(null);
+    } catch (formatError) {
+      if (isTexFmtError(formatError)) {
+        setFormatterRecovery({ target: { path: filePath, text: sharedText }, kind: formatError.kind, detail: formatError.message });
+        setError("");
+      } else setError(t("editor.formatFailedContinue", { message: errorMessage(formatError) }));
+    } finally {
+      if (lease) await lease.release();
+      formattingRef.current = false;
+      setFormatting(false);
+    }
+  };
+  const saveForCompile = async (): Promise<boolean> => {
+    if (formattingTaskRef.current) await formattingTaskRef.current;
+    await formatBeforeCompile();
+    return save();
+  };
+  const formatSelectedSource = async (texFmtConfig?: string, retryTarget?: FormattingTarget): Promise<void> => {
+    if (!project || project.permission === "read" || !collaborationSynced || formattingRef.current
+      || !isFormattableLatexFile(activeFileRef.current)) return;
+    const currentSelection = selectionRef.current;
+    if (!currentSelection.selectedText.trim()) {
+      setNotice(t("editor.formatSelectionRequired"));
+      return;
+    }
+    const filePath = retryTarget?.path ?? activeFileRef.current;
+    if (!sameFormattingFile(filePath)) return;
+    const sharedText = retryTarget?.text ?? collaboration.getText(filePath);
+    const trackedSelection = retryTarget?.selection ?? captureFormattingSelection(sharedText, currentSelection);
+    if (!trackedSelection) {
+      setError(t("editor.formatSelectionChanged"));
+      return;
+    }
+    const { selectedText } = trackedSelection;
+    formattingRef.current = true;
+    setFormatting(true);
+    let finishFormattingTask: () => void = () => {};
+    const formattingTask = new Promise<void>((resolve) => { finishFormattingTask = resolve; });
+    formattingTaskRef.current = formattingTask;
+    let lease: FormatLease | null = null;
+    try {
+      lease = await collaboration.acquireFormatLease(filePath);
+      const range = resolveFormattingSelection(sharedText, trackedSelection);
+      if (!sameFormattingFile(filePath) || !range) {
+        setError(t("editor.formatSelectionChanged"));
+        return;
+      }
+      const prefix = joinParagraphLines(filePath) ? sharedText.toString().slice(0, range.startOffset) : undefined;
+      const result = await formatSource(filePath, selectedText, texFmtConfig, prefix);
+      const formatted = reindentLatexSelection(selectedText, result.formatted);
+      await lease.confirm();
+      const edits = await createSourceTextEdits(filePath, selectedText, formatted);
+      await lease.confirm();
+      const resolved = sameFormattingFile(filePath) && resolveFormattingSelectionEdits(sharedText, trackedSelection, edits, prefix);
+      if (!resolved) {
+        setError(t("editor.formatSelectionChanged"));
+        return;
+      }
+      if (resolved.length) collaboration.applyTextEdits(filePath, resolved);
+      if (edits.length) await persistPendingEdits();
+      setFormatterRecovery(null);
+      setError("");
+      setNotice(t("editor.formatSelectionComplete"));
+    } catch (formatError) {
+      if (isTexFmtError(formatError)) {
+        setFormatterRecovery({ target: { path: filePath, text: sharedText, selection: trackedSelection }, kind: formatError.kind, detail: formatError.message });
+        setError("");
+      } else setError(t("editor.formatFailed", { message: errorMessage(formatError) }));
+    } finally {
+      if (lease) await lease.release();
+      formattingRef.current = false;
+      setFormatting(false);
+      finishFormattingTask();
+      if (formattingTaskRef.current === formattingTask) formattingTaskRef.current = null;
+    }
+  };
+  const {
+    files, setFiles, loadFiles,
+    drawioPath, setDrawioPath,
+    newFileKind, openNewFile, closeNewFile, newFilePath, setNewFilePath,
+    resourcePreview, setResourcePreview, resourcePreviewLoading, setResourcePreviewLoading,
+    newFolderOpen, setNewFolderOpen, newFolderName, setNewFolderName,
+    fileDialogError, setFileDialogError,
+    selectedFolder, setSelectedFolder, selectedFile, setSelectedFile,
+    expandedFolders, setExpandedFolders,
+    moveEntry, setMoveEntry, moveName, setMoveName, moveDestination, setMoveDestination,
+    deleteEntry, setDeleteEntry, deletingPath,
+    fileDragActive, setFileDragActive,
+    uploadConflict, setUploadConflict, uploadingFiles, uploadFeedback, dismissUploadFeedback,
+    directoryEntries, visibleEntries,
+    createFile, addFile, createFolder, uploadFiles, upload, openFile, movePath, movePathToFolder, copyPath, removePath
+  } = useProjectFiles({
+    projectId,
+    site,
+    activeFile,
+    dirty,
+    save,
+    onError: setError,
+    onProject: setProject,
+    onActiveFile: setActiveFile,
+    onActiveMainFile: setActiveMainFile,
+    onPathMoved: cursorMemory.move,
+    onPathDeleted: (path) => { cursorMemory.remove(path); agentChanges.forgetPath(path); },
+    beforeOpenFile: () => drawioEditor.current?.confirmClose() ?? Promise.resolve(true),
+    getDrawioLockToken: () => drawioEditor.current?.getLockToken(),
+    onDrawioOpen: () => setWorkspaceLayout("editor-only")
+  });
+  const formattingContext = useRef({ drawioPath, permission: project?.permission, synced: collaborationSynced });
+  formattingContext.current = { drawioPath, permission: project?.permission, synced: collaborationSynced };
+  const showFormatterRecovery = formatterRecovery && !drawioPath && matchesFormattingTarget(formatterRecovery.target, activeFile, selection);
+  useEffect(() => {
+    if (formatterRecovery && !showFormatterRecovery) setFormatterRecovery(null);
+  }, [formatterRecovery, showFormatterRecovery]);
+  const navigateFromDrawio = (action: () => void) => {
+    if (!drawioEditor.current) { setDrawioPath(null); action(); return; }
+    void drawioEditor.current.confirmClose().then((confirmed) => {
+      if (confirmed) { setDrawioPath(null); action(); }
+    });
+  };
+  openSourceFileRef.current = (path) => {
+    navigateFromDrawio(() => {
+      setSelectedFolder(null);
+      setSelectedFile(path);
+      setExpandedFolders((current) => new Set([...current, ...parentFolders(path)]));
+      setActiveFile(path);
+    });
+  };
+
+  const applyProjectSettings = (updatedProject: Project): void => {
+    if (updatedProject.id !== currentProjectId.current) return;
+    const mainFileChanged = updatedProject.mainFile !== project?.mainFile;
+    setProject(updatedProject);
+    if (!mainFileChanged) return;
+    activeMainFileRef.current = updatedProject.mainFile;
+    activeFileRef.current = updatedProject.mainFile;
+    setActiveMainFile(updatedProject.mainFile);
+    setActiveFile(updatedProject.mainFile);
+    setSelectedFolder(null);
+    setSelectedFile(updatedProject.mainFile);
+    setExpandedFolders((current) => new Set([...current, ...parentFolders(updatedProject.mainFile)]));
+  };
+
+  const getCurrentMainFile = (): string => activeMainFileRef.current || project?.mainFile || "";
+
+  // A compile may explicitly promote the currently open document when it is
+  // a valid root. Opening a source file alone must not change the selected
+  // root: the outline, PDF, and collaboration scope stay tied to that root.
+  const resolveCompileMainFile = (): string => {
+    const currentMainFile = getCurrentMainFile();
+    const currentFile = activeFileRef.current;
+    if (!currentFile || !/\.tex$/i.test(currentFile)) return currentMainFile;
+
+    const texFileCount = files.filter((entry) => entry.type === "file" && /\.tex$/i.test(entry.path)).length;
+    const source = collaboration.getText(currentFile).toString();
+    const isRoot = hasDocumentClassInSource(source) || texFileCount === 1;
+    if (isRoot) {
+      if (currentMainFile !== currentFile) {
+        // Keep the ref current immediately: the compile hook can run before
+        // React has committed the matching activeMainFile state update.
+        activeMainFileRef.current = currentFile;
+        setActiveMainFile(currentFile);
+      }
+      return currentFile;
+    }
+
+    if (currentMainFile === currentFile && project?.mainFile && project.mainFile !== currentFile) {
+      activeMainFileRef.current = project.mainFile;
+      setActiveMainFile(project.mainFile);
+      return project.mainFile;
+    }
+    return currentMainFile;
+  };
+
+  useEffect(() => {
+    // Do not infer a new main document just because another .tex file was
+    // opened. Root selection is an explicit project setting or compile action;
+    // switching editor files must leave the main-file outline untouched.
+    if (!activeFile || activeFile !== activeMainFile || loadedFile !== activeFile
+      || analysisSource.filePath !== activeFile || !activeFile.toLocaleLowerCase().endsWith(".tex")) return;
+    const texFileCount = files.filter((entry) => entry.type === "file" && /\.tex$/i.test(entry.path)).length;
+    if (texFileCount === 0 || activeFile === project?.mainFile) return;
+    if (!hasDocumentClassInSource(analysisSource.content) && project?.mainFile) {
+      activeMainFileRef.current = project.mainFile;
+      setActiveMainFile(project.mainFile);
+    }
+  }, [activeFile, activeMainFile, loadedFile, analysisSource, files, project?.mainFile]);
+
+  useEffect(() => {
+    if (!editorPreferences.openFilesInTabs || files.length === 0) return;
+    const existingFiles = new Set(files.filter((entry) => entry.type === "file" && isEditableTextFile(entry.path, entry.textContent)
+      && (entry.size ?? 0) <= site.maxCollaborativeFileSizeMB * 1024 * 1024).map((entry) => entry.path));
+    updateOpenTabs((current) => {
+      const next = current.filter((filePath) => existingFiles.has(filePath));
+      return next.length === current.length ? current : next;
+    });
+  }, [files, editorPreferences.openFilesInTabs]);
+  const {
+    comments, projectCommentSummary, commentsFilePath, commentsReady, fileCommentsLoading, fileCommentsError, retryFileComments, reviewComments, reviewCommentsLoading, reviewCommentsError, retryReviewComments, commentScope, setCommentScope, focusComment, setFocusComment, commentOpen, openComment, closeComment, commentText, setCommentText,
+    commentSelection, commentSuggestion, setCommentSuggestion, commentSubmitting, commentError, addComment, toggleComment, replyToComment, editComment,
+    deleteComment, editCommentReply, deleteCommentReply, commentDraftStore,
+    cancelComment, commentDraftRestored, commentDraftCanRetarget, useCurrentCommentSelection
+  } = useProjectComments({
+    projectId,
+    activeFile,
+    content,
+    permission: project?.permission,
+    revision: commentsRevision,
+    sourceOrderRevision: `${project?.mainFile ?? ""}\0${filesEvent?.revision ?? ""}`,
+    selection,
+    save,
+    saveFailureMessage: t("errors.collaborationUnavailable"),
+    onError: setError,
+    onAdded: () => { setSingleCommentId(null); setSidePanel("comments"); }
+  });
+  // Includes are one reason to offer project-wide review. The summary below
+  // also reveals discussions in bibliographies and standalone source files.
+  useEffect(() => {
+    if (!activeMainFile || analysisSource.filePath !== activeMainFile) return;
+    const hasIncludes = findLatexSourceIncludes(analysisSource.content).length > 0;
+    setRootIncludeState((current) => current.path === activeMainFile && current.hasIncludes === hasIncludes
+      ? current
+      : { path: activeMainFile, hasIncludes });
+  }, [activeMainFile, analysisSource]);
+  useEffect(() => {
+    // The active root already flows through the debounced source-analysis
+    // pipeline above. Observe Yjs only while another source tab is open.
+    if (!activeMainFile || !collaborationSynced || activeFile === activeMainFile) return;
+    // Keep the small scope affordance truthful even while the reader is
+    // editing an included file and a collaborator changes the root document.
+    const rootText = collaboration.getText(activeMainFile);
+    let timer: number | null = null;
+    const refreshRootIncludes = () => {
+      const hasIncludes = findLatexSourceIncludes(rootText.toString()).length > 0;
+      setRootIncludeState((current) => current.path === activeMainFile && current.hasIncludes === hasIncludes
+        ? current
+        : { path: activeMainFile, hasIncludes });
+    };
+    const scheduleRootIncludesRefresh = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        refreshRootIncludes();
+      }, SOURCE_ANALYSIS_DEBOUNCE_MS);
+    };
+    refreshRootIncludes();
+    rootText.observe(scheduleRootIncludesRefresh);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      rootText.unobserve(scheduleRootIncludesRefresh);
+    };
+  }, [activeFile, activeMainFile, collaboration, collaborationSynced]);
+  const hasProjectCommentsScope = useMemo(() => {
+    // A bibliography or another standalone source can have discussions even
+    // when the root has no input/include commands.
+    return (rootIncludeState.path === activeMainFile && rootIncludeState.hasIncludes)
+      || Boolean(projectCommentSummary?.filePaths.some((filePath) => filePath !== activeFile));
+  }, [activeMainFile, rootIncludeState, projectCommentSummary, activeFile]);
+  const focusReviewComment = (comment: Comment): void => {
+    setSourceCommentTarget(null);
+    setSidePanel("comments");
+    // A review selection is a file-scoped command, not a durable editor
+    // selection. Wait for both the source and its matching comment resource.
+    setFocusComment(null);
+    setPendingCommentFocus(comment);
+    if (activeFileRef.current !== comment.filePath) {
+      jumpToSource(comment.filePath, comment.startLine, 1);
+    }
+  };
+  const openCommentFromSource = (id: string, toggle = false): void => {
+    const comment = comments.find((item) => item.id === id && item.filePath === activeFile);
+    if (!comment || comment.resolved || comment.orphaned) return;
+    setPendingCommentFocus(null);
+    setFocusComment(null);
+    setTargetMention(null);
+    // Pin buttons toggle the focused drawer; ordinary source caret clicks
+    // only reveal the discussion, so editing its text does not close it.
+    if (toggle && sidePanel === "comments" && singleCommentId === comment.id) {
+      setSingleCommentId(null);
+      setSourceCommentTarget(null);
+      setSidePanel(null);
+      return;
+    }
+    setSingleCommentId(comment.id);
+    setSourceCommentTarget((previous) => ({ id: comment.id, filePath: comment.filePath, nonce: (previous?.nonce ?? 0) + 1 }));
+    setSidePanel("comments");
+  };
+  useEffect(() => {
+    setSourceCommentTarget(null);
+    setSingleCommentId(null);
+  }, [activeFile]);
+  useEffect(() => {
+    if (!pendingCommentFocus) return;
+    const canonical = resolvePendingCommentFocus(
+      pendingCommentFocus, activeFile, loadedFile, commentsFilePath, commentsReady, comments
+    );
+    if (canonical) {
+      setFocusComment({ ...canonical });
+      setPendingCommentFocus(null);
+      return;
+    }
+    // If the target file has finished loading and the canonical response no
+    // longer contains this thread, it was deleted or became inaccessible.
+    if (pendingCommentFocus.filePath === activeFile && loadedFile === activeFile
+      && commentsFilePath === activeFile && commentsReady) {
+      setPendingCommentFocus(null);
+    }
+  }, [activeFile, comments, commentsFilePath, commentsReady, loadedFile, pendingCommentFocus, setFocusComment]);
+  useEffect(() => {
+    if (!targetMention || activeFile !== targetMention.filePath || sidePanel !== "comments") return;
+    const comment = comments.find((item) => item.id === targetMention.commentId);
+    if (!comment || (targetMention.replyId && !comment.replies.some((reply) => reply.id === targetMention.replyId))) return;
+    if (handledMentionTargetId.current === targetMention.id) return;
+    handledMentionTargetId.current = targetMention.id;
+    // WorkspaceContextPanel keeps the target visible across status filters
+    // and scrolls it after render; do not make navigation depend on a DOM
+    // element already existing here.
+    focusReviewComment(comment);
+    const timer = window.setTimeout(() => setTargetMention((current) => current?.id === targetMention.id ? null : current), 3_000);
+    return () => window.clearTimeout(timer);
+  }, [activeFile, comments, sidePanel, targetMention]);
+  const [compileSucceeded, setCompileSucceeded] = useState(false);
+  useEffect(() => setCompileSucceeded(false), [projectId, activeMainFile]);
+  useEffect(() => {
+    if (!compileSucceeded) return;
+    const timer = window.setTimeout(() => setCompileSucceeded(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [compileSucceeded]);
+  const saveShortcutMode = workspaceSaveShortcutMode(activeFile, site.allowProjectLatexmkrc === false ? null : project?.latexmkrc, Boolean(drawioPath));
+  const {
+    pdfUrl, pdfIdentity, pdfCompiledAt, pdfEngine, pdfSizeBytes, pdfLoadingMode, pdfLoading, compileLog, compileDiagnostics, compileOutcome,
+    artifacts, artifactPreview, artifactLoading, submission, editorNotice, localCompiling, cancelling, cleaning,
+    compile, cancelCompile, cleanCompile, viewArtifact, pdfDisplayed
+  } = useProjectCompilation({
+    projectId,
+    project,
+    mainFile: activeMainFile,
+    resolveCompileMainFile,
+    getCurrentMainFile,
+    initialLatest: preload?.projectId === projectId ? preload.latestCompile : null,
+    collaborationSynced,
+    engineChangePending: () => Boolean(compileEngineRequest.current),
+    pdfVisible: previewSurface === "pdf" && workspaceLayout !== "editor-only",
+    sharedState: compileState,
+    onSharedState: setCompileState,
+    save: saveForCompile,
+    saveOnly: save,
+    saveShortcutMode,
+    loadOutline: (signal, mainFile) => loadProjectOutline({ signal }, mainFile),
+    onPreviewTab: selectPreviewTab,
+    onError: setError,
+    onCompileStart: () => { setCompileSucceeded(false); setError(""); setNotice(""); },
+    onCompileSuccess: (pdf) => {
+      setCompileSucceeded(true);
+      const path = activeFileRef.current;
+      if (path) {
+        const cursor = sourceCursorStore.getCursor();
+        void syncSourceToPdf(pdf, path, cursor.line, cursor.column, { silent: true });
+      }
+    },
+    onPdfChanged: clearPdfViewport
+  });
+  const tikzPdf = useTikzFigurePdf({ projectId, userId: user.id, projectEngine: project?.engine, allowedEngines: site.allowedEngines, compile, onError: setError });
+  const standaloneFigure = useMemo(() => loadedFile === activeFile && /\.tex$/i.test(activeFile) && isStandaloneTikz(content), [activeFile, loadedFile, content]);
+  useEffect(() => listenForWorkspaceNavigation(openQuickOpenInMode), [openQuickOpenInMode]);
+  const updateEditorPreferences = (next: EditorPreferences) => {
+    saveEditorPreferences(user.id, projectId, next); setEditorPreferences(next);
+  };
+  const retryFormatter = async (resetOptions = false): Promise<void> => {
+    const recovery = formatterRecovery;
+    if (!recovery || formattingRef.current || (resetOptions && formattingContext.current.permission !== "owner")) return;
+    const target = recovery.target;
+    const isCurrent = () => {
+      if (formatterRecoveryRef.current !== recovery || currentProjectId.current !== projectId) return false;
+      if (!sameFormattingFile(target.path) || !matchesFormattingTarget(target, activeFileRef.current, selectionRef.current)) {
+        setFormatterRecovery(null);
+        return false;
+      }
+      const { permission, synced } = formattingContext.current;
+      return !!permission && permission !== "read" && synced;
+    };
+    try {
+      await resumeFormatting(isCurrent, (config) => {
+        setFormatterRecovery(null);
+        setError("");
+        if (target.selection) void formatSelectedSource(config, target);
+        else void formatCurrentFile(target.path, config, target);
+      }, resetOptions ? async () => {
+        formattingRef.current = true;
+        setFormatting(true);
+        try {
+          const { project: updated } = await api<{ project: Project }>(`/api/projects/${projectId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ texFmtConfig: "", expectedSettings: { texFmtConfig: projectTexFmtConfig } })
+          });
+          applyProjectSettings(updated);
+          return updated.texFmtConfig ?? DEFAULT_TEX_FMT_CONFIG;
+        } finally {
+          formattingRef.current = false;
+          setFormatting(false);
+        }
+      } : undefined);
+    } catch (saveError) {
+      if (!isAbortError(saveError) && currentProjectId.current === projectId) setError(errorMessage(saveError));
+    }
+  };
+  const dismissPermissionDowngrade = () => {
+    setPermissionDowngradeError("");
+    dismissLocalDraftNotice();
+  };
+  const discardPermissionDraft = async (): Promise<void> => {
+    setPermissionDowngradeBusy(true);
+    setPermissionDowngradeError("");
+    try {
+      const discarded = await discardLocalDraft();
+      if (!discarded) {
+        setPermissionDowngradeError(t("editor.collaboration.permissionDowngradeOtherTabBlocked"));
+        setPermissionDowngradeBusy(false);
+      }
+    } catch {
+      setPermissionDowngradeError(t("editor.collaboration.draftCleanupFailed"));
+      setPermissionDowngradeBusy(false);
+    }
+  };
+  const toggleFilesPanel = () => {
+    if (phone) { setPhoneFilesOpen((value) => !value); return; }
+    if (filesPanel.current?.isCollapsed()) filesPanel.current.expand();
+    else filesPanel.current?.collapse();
+  };
+  const outline = useMemo(() => workspaceOutlineForMainFile(projectOutline, activeMainFile, analysisSource), [projectOutline, activeMainFile, analysisSource]);
+  const showEditor = workspaceLayout !== "pdf-only";
+  const activeFormatLease = formatLeaseStates.find((lease) => lease.path === activeFile);
+  const availableFormatPath = project?.id === projectId && project.permission !== "read"
+    && collaborationPermission !== "read" && collaborationSynced && !formatting && !activeFormatLease
+    && !drawioPath && loadedFile === activeFile && isFormattableLatexFile(activeFile) ? activeFile : null;
+  const fileFormat = useFileFormatConfirmation(projectId, availableFormatPath);
+  const requestFileFormat = () => fileFormat.request((path) => void formatCurrentFile(path));
+  const requestFormatterRetry = (resetOptions = false) => {
+    if (formatterRecovery?.target.selection) void retryFormatter(resetOptions);
+    else if (formatterRecovery) fileFormat.request(() => void retryFormatter(resetOptions));
+  };
+  const { available: showCitationLibrary, insert: insertCitationAtCursor } = useWorkspaceCitationImport({
+    activeFile, loadedFile, drawioPath, showEditor, collaboration, maxBytes: site.maxCitationBibtexBytes,
+    canWrite: project?.id === projectId && project.permission !== "read" && collaborationPermission !== "read" && collaborationSynced,
+    getOffset: () => sourceCursorStore.getCursor().offset, setNotice, setError, t
+  });
+  useEffect(() => { if (!showCitationLibrary) setCitationLibraryOpen(false); }, [showCitationLibrary]);
+  const showPreview = workspaceLayout !== "editor-only";
+  // Comments occupy only the preview region, leaving source/file widths intact.
+  // Editor-only mode has no preview to overlay, so it retains an adjacent pane.
+  const panelLayout = useWorkspacePanelLayout(showEditor, showPreview, sidePanel === "settings" || sidePanel === "comments" && !showPreview, phone);
+  const changeWorkspaceLayout = (next: WorkspaceLayout) => {
+    if (next === "pdf-only" && drawioEditor.current) {
+      void drawioEditor.current.confirmClose().then((confirmed) => {
+        if (!confirmed) return;
+        setDrawioPath(null); setWorkspaceLayout(next); selectPreviewTab("pdf");
+      });
+      return;
+    }
+    setWorkspaceLayout(next);
+    if (next === "pdf-only") selectPreviewTab("pdf");
+  };
+  // A closed terminal cannot take the paste; it must not land when reopened later.
+  useEffect(() => {
+    if (!terminalOpen || !showEditor) setAgentPasteRequest(null);
+  }, [terminalOpen, showEditor]);
+  const askAgentAboutComment = (comment: Comment) => {
+    if (agentAccess.activeCount === 0) {
+      // A task started in another tab is only noticed on the next refresh.
+      notifyAgentTasksChanged();
+      return false;
+    }
+    // The terminal lives in the editor pane.
+    if (workspaceLayout === "pdf-only") changeWorkspaceLayout("editor-pdf");
+    setTerminalOpen(true);
+    setAgentPasteRequest({ id: ++agentRevealNonce.current, text: commentAgentPrompt(comment) });
+    return true;
+  };
+  const showAgentChange = useCallback((change: PendingAgentChange, focus: boolean) => {
+    setActiveAgentChangeId(change.id);
+    if (focus) {
+      jumpToSource(change.path, change.line, 1);
+      return;
+    }
+    if (change.path !== activeFile) openSourceFileRef.current(change.path);
+    setAgentChangeReveal({ id: change.id, path: change.path, nonce: ++agentRevealNonce.current });
+  }, [activeFile, jumpToSource]);
+  const agentPanelAvailable = Boolean(showEditor && agentAccess.visible && project?.permission !== "read");
+  const openAgentChangeReview = useCallback((id: string) => {
+    setTerminalOpen(true);
+    setActiveAgentChangeId(id);
+    setAgentReviewFocus({ id, nonce: ++agentRevealNonce.current });
+  }, []);
+  const activeAgentChanges = useMemo(() => activeFile ? agentChanges.forFile(activeFile) : null, [activeFile, agentChanges.forFile]);
+
+  const navigateToReference = useCallback((reference: LatexReference) => {
+    referenceNavigationRequest.current?.abort();
+    const controller = new AbortController();
+    referenceNavigationRequest.current = controller;
+    const preferredPath = activeFileRef.current;
+    const mainFile = activeMainFileRef.current;
+    const query = new URLSearchParams({
+      kind: reference.kind,
+      key: reference.key,
+      ...(preferredPath ? { path: preferredPath } : {}),
+      ...(mainFile ? { mainFile } : {})
+    });
+    void api<{ target: { path: string; line: number; column: number } | null }>(
+      `/api/projects/${projectId}/references/resolve?${query}`,
+      { signal: controller.signal }
+    ).then(({ target }) => {
+      // Do not pull someone back to the old file if they moved elsewhere
+      // while a project-wide lookup was still in flight.
+      if (controller.signal.aborted
+        || activeFileRef.current !== preferredPath
+        || activeMainFileRef.current !== mainFile) return;
+      if (!target) {
+        const message = reference.kind === "citation" ? "editor.citationTargetNotFound"
+          : reference.kind === "hypertarget" ? "editor.hypertargetTargetNotFound" : "editor.labelTargetNotFound";
+        setError(t(message, { key: reference.key }));
+        return;
+      }
+      if (workspaceLayoutRef.current === "pdf-only") changeWorkspaceLayout("editor-pdf");
+      jumpToSource(target.path, target.line, target.column);
+    }).catch((navigationError) => {
+      if (!controller.signal.aborted && !isAbortError(navigationError)) setError(errorMessage(navigationError));
+    }).finally(() => {
+      if (referenceNavigationRequest.current === controller) referenceNavigationRequest.current = null;
+    });
+  }, [jumpToSource, projectId, t]);
+  const deleteActiveSessions = deleteEntry
+    ? activeSessions.filter((session) => session.filePath && pathContains(deleteEntry.path, session.filePath))
+    : [];
+  const baseBranch = branches.find((b) => b.id === baseBranchId) ?? null;
+
+  const refreshBranches = async () => {
+    try {
+      const data = await api<BranchStateResponse>(`/api/projects/${projectId}/branches`);
+      setBranches(data.branches);
+      setActiveBranchId(data.activeBranchId);
+      setBaseBranchId(data.baseBranchId);
+      setBranchDiffSummary(data.diffSummary);
+    } catch { /* ignore transient refresh errors */ }
+  };
+
+  useEffect(() => {
+    setBranches([]);
+    setActiveBranchId(null);
+    setBaseBranchId(null);
+    setBranchDiffSummary({ totalAddedLines: 0, totalDeletedLines: 0, changedFiles: [] });
+    setBaseFileContent(null);
+    void refreshBranches();
+  }, [projectId]);
+
+  useEffect(() => {
+    setBaseFileContent(null);
+    if (!baseBranchId || !activeFile) {
+      setBaseFileBranchLabel("");
+      return;
+    }
+    let cancelled = false;
+    void api<{ exists: boolean; isText: boolean; content: string | null; baseBranch: ProjectBranch | null }>(
+      `/api/projects/${projectId}/branches/base-file?path=${encodeURIComponent(activeFile)}&baseBranchId=${encodeURIComponent(baseBranchId)}`
+    ).then((res) => {
+      if (cancelled) return;
+      setBaseFileContent(res.isText ? (res.content ?? "") : null);
+      setBaseFileBranchLabel(res.baseBranch?.name ?? baseBranch?.name ?? "上一版");
+    }).catch(() => {
+      if (!cancelled) setBaseFileContent(null);
+    });
+    return () => { cancelled = true; };
+  }, [projectId, activeFile, activeBranchId, baseBranchId]);
+
+  useEffect(() => {
+    if (!project || !baseBranchId) return;
+    const timer = window.setTimeout(() => { void refreshBranches(); }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [project?.id, baseBranchId, files.length, content]);
+
+  const [annotationMode, setAnnotationMode] = useState(false);
+  const [paperAnnotations, setPaperAnnotations] = useState<PaperAnnotation[]>([]);
+  const [draftAnnotation, setDraftAnnotation] = useState<PaperAnnotationDraft | null>(null);
+  const [inspectingAnnotation, setInspectingAnnotation] = useState<{ annotation: PaperAnnotation; anchor: PopoverAnchor } | null>(null);
+  const [annotationSaving, setAnnotationSaving] = useState(false);
+  const [annotationDrawerOpen, setAnnotationDrawerOpen] = useState(false);
+  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+  const [focusPdfPage, setFocusPdfPage] = useState<{ page: number; nonce: number } | null>(null);
+  const [mobileImmersive, setMobileImmersive] = useState(false);
+  const [activityLogOpen, setActivityLogOpen] = useState(false);
+  const [activityLogCount, setActivityLogCount] = useState(0);
+  const [activityLogRefresh, setActivityLogRefresh] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPaperAnnotations([]);
+    setDraftAnnotation(null);
+    setInspectingAnnotation(null);
+    setActiveAnnotationId(null);
+    void fetchPaperAnnotations(projectId)
+      .then((list) => { if (!cancelled) setPaperAnnotations(list); })
+      .catch(() => {});
+    setActivityLogCount(0);
+    void fetchProjectActivityLogs(projectId, { limit: 1 })
+      .then((res) => { if (!cancelled) setActivityLogCount(res.total); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [projectId]);
+
+  if (!project) return <div className="center-card"><p>{error || t("common.loading")}</p>{error && <button className="primary" onClick={onBack}>{t("editor.backToProjects")}</button>}</div>;
+  const readOnly = project.permission === "read" || !collaborationSynced;
+  const canTrackUndo = project.permission !== "read" && collaborationPermission !== "read";
+  // The lease state deliberately has no durable user/session identity. Show
+  // it whenever this browser is not the formatter currently holding it; this
+  // also explains a second tab belonging to the same account.
+  const remoteFormatLease = activeFormatLease && !formatting ? activeFormatLease : null;
+  const replaceSpellCheckIssue = (issue: SpellCheckIssue, replacement: string): void => {
+    if (readOnly) return;
+    const filePath = activeFileRef.current;
+    if (!filePath) return;
+    const sharedText = collaboration.getText(filePath);
+    const source = sharedText.toString();
+    if (source.slice(issue.from, issue.to) !== issue.word) {
+      setError(t("editor.spellCheckSourceChanged"));
+      return;
+    }
+    try {
+      collaboration.applyTextEdits(filePath, [{ from: issue.from, to: issue.to, replacement }]);
+    } catch (replaceError) {
+      setError(errorMessage(replaceError));
+    }
+  };
+  const sharedCompiling = compileState?.mainFile === activeMainFile
+    && (compileState.status === "queued" || compileState.status === "running");
+  const compileBusy = localCompiling || sharedCompiling || cleaning;
+  const changeCompileEngine = async (engine: Project["engine"]) => {
+    if (readOnly || compileBusy || compileEngineRequest.current || project.permission !== "owner"
+      || engine === project.engine || (site.allowedEngines && !site.allowedEngines.includes(engine))) return;
+    const previous = project.engine;
+    const controller = new AbortController();
+    compileEngineRequest.current = controller;
+    setChangingCompileEngineFor(projectId);
+    setError("");
+    const endpoint = `/api/projects/${projectId}`;
+    const stillCurrent = () => currentProjectId.current === projectId && !controller.signal.aborted;
+    const applyEngine = (updated: Project) => {
+      if (stillCurrent()) setProject((current) => current?.id === updated.id && current.engine === previous ? { ...current, engine: updated.engine } : current);
+    };
+    try {
+      const { project: updated } = await api<{ project: Project }>(endpoint, {
+        method: "PATCH", signal: controller.signal, body: JSON.stringify({ engine, expectedSettings: { engine: previous } })
+      });
+      applyEngine(updated);
+    } catch (error) {
+      if (!stillCurrent() || isAbortError(error)) return;
+      if (error instanceof ApiError && error.code === "PROJECT_SETTINGS_CONFLICT") {
+        await api<{ project: Project }>(endpoint, { signal: controller.signal }).then(({ project: updated }) => applyEngine(updated)).catch(() => undefined);
+      }
+      if (stillCurrent()) setError(errorMessage(error));
+    } finally {
+      if (compileEngineRequest.current === controller) {
+        compileEngineRequest.current = null;
+        if (stillCurrent()) setChangingCompileEngineFor(null);
+      }
+    }
+  };
+  const collaborativeText = activeFile ? collaboration.getText(activeFile) : null;
+  const pdfCompiledLabel = pdfCompiledAt ? formatDateTime(pdfCompiledAt, i18n.resolvedLanguage, {
+    month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+  }) : "";
+  const pdfTargetLabel = activeMainFile.split("/").at(-1) ?? activeMainFile;
+  const pdfDownloadUrl = pdfUrl ? `${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}download=1` : "";
+  const syncMainFile = activeMainFile || project.mainFile;
+  const canSyncWithPdf = canSyncSourceToPdf(activeFile, syncMainFile);
+  const canSyncPdfToSource = Boolean(syncMainFile && /\.tex$/i.test(syncMainFile));
+  const syncCurrentSourceToPdf = () => {
+    const path = activeFileRef.current;
+    if (!path) return Promise.resolve();
+    const cursor = sourceCursorStore.getCursor();
+    return syncSourceToPdf(pdfIdentity, path, cursor.line, cursor.column);
+  };
+  const figurePdf: WorkspaceFigurePdf | null = standaloneFigure && !readOnly ? {
+    state: tikzPdf.state?.path === activeFile ? tikzPdf.state : null,
+    disabled: compileBusy || !collaborationSynced,
+    engine: tikzPdf.engine,
+    engines: tikzPdf.engines,
+    onEngineChange: tikzPdf.setEngine,
+    onCompile: () => void tikzPdf.run(activeFile)
+  } : null;
+  const showCursorInMarkdown = () => {
+    choosePreviewSurface("markdown");
+    if (phone) setWorkspaceLayout("pdf-only");
+    setMarkdownReveal((current) => ({ line: sourceCursorStore.getCursor().line, nonce: (current?.nonce ?? 0) + 1 }));
+    return Promise.resolve();
+  };
+  const markdownPreview: WorkspaceMarkdownPreview | null = markdownActive ? {
+    path: activeFile,
+    source: loadedFile === activeFile ? content : null,
+    reveal: markdownReveal,
+    onOpenPath: (path) => {
+      const entry = files.find((file) => file.path === path);
+      if (!entry) { setError(t("editor.markdown.linkMissing", { path })); return; }
+      // Another Markdown file keeps showing as a preview; other text opens in the editor.
+      if (!isMarkdownPath(path) && isEditableTextFile(entry.path, entry.textContent) && workspaceLayout === "pdf-only") setWorkspaceLayout("editor-pdf");
+      openFile(entry);
+    },
+    onShowLine: (line) => {
+      if (workspaceLayoutRef.current === "pdf-only") setWorkspaceLayout("editor-pdf");
+      jumpToSource(activeFile, line, 1);
+    },
+    onShowCursor: () => void showCursorInMarkdown()
+  } : null;
+  const activateTab = (tabPath: string): void => {
+    const entry = files.find((file) => file.path === tabPath);
+    if (entry && isEditableTextFile(entry.path, entry.textContent)) openFile(entry);
+    else closeTab(tabPath);
+  };
+  const focusTab = (tabPath: string): void => {
+    document.getElementById(`editor-tab-${encodeURIComponent(tabPath)}`)?.focus();
+  };
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number): void => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const nextIndex = event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? openTabs.length - 1
+        : (index + (event.key === "ArrowLeft" ? -1 : 1) + openTabs.length) % openTabs.length;
+    const nextPath = openTabs[nextIndex];
+    if (!nextPath) return;
+    activateTab(nextPath);
+    window.requestAnimationFrame(() => focusTab(nextPath));
+  };
+  const reorderTab = (tabPath: string, to: number): void => updateOpenTabs((current) => moveTab(current, tabPath, to));
+  const compileStatusMessage = compileBusy
+    ? sharedCompiling
+      ? compileState?.status === "queued" ? t("editor.compileQueued") : t("editor.compilingBy", { name: compileState?.requestedBy.name ?? t("common.user") })
+      : t("editor.compiling")
+    : compileOutcome === "failed"
+      ? pdfUrl && pdfCompiledAt
+        ? t("editor.compileFailedRetained", { time: formatDateTime(pdfCompiledAt, i18n.resolvedLanguage) })
+        : t("editor.compileFailedNoPdf")
+      : compileOutcome === "cancelled"
+        ? t("compileControls.cancelled")
+      : "";
+  const hasOfflineDraft = collaborationStatus === "disconnected" && (dirty || collaboration.hasWritableDraft);
+  const visibleSaveState = collaborationSaveState(collaborationStatus, saveState, hasOfflineDraft);
+  const saveStateLabel = visibleSaveState === "editor.savedAt" && lastSavedAt
+    ? t("editor.savedAt", { time: formatDateTime(lastSavedAt, i18n.resolvedLanguage, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) })
+    : t(visibleSaveState);
+
+  const quickOpenCommands: QuickOpenCommand[] = [];
+  if (!readOnly && !compileBusy && !formatting && collaborationSynced) {
+    quickOpenCommands.push({
+      id: "compile",
+      label: t("editor.compileTooltip"),
+      keywords: `compile build pdf ${project.engine} 编译`,
+      shortcut: saveShortcutMode === "compile" ? formatShortcutKey("S") : undefined,
+      icon: <Play size={14} />,
+      onSelect: () => void compile()
+    });
+  }
+  if (availableFormatPath) {
+    quickOpenCommands.push({
+      id: "format-document",
+      label: t("editor.formatDocument"),
+      keywords: "format tex-fmt bibtex indent 格式化",
+      icon: <AlignLeft size={14} />,
+      onSelect: requestFileFormat
+    });
+  }
+  quickOpenCommands.push({
+    id: "project-search",
+    label: t("projectSearch.title"),
+    keywords: "search replace find global 搜索 查找 替换",
+    icon: <Search size={14} />,
+    onSelect: () => setProjectSearchOpen(true)
+  });
+  if (!phone) {
+    quickOpenCommands.push({
+      id: "toggle-files",
+      label: t(filesCollapsed ? "navigation.showFiles" : "navigation.hideFiles"),
+      keywords: "files sidebar tree panel 文件 侧栏 折叠",
+      icon: filesCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />,
+      onSelect: toggleFilesPanel
+    });
+    if (workspaceLayout !== "editor-pdf") {
+      quickOpenCommands.push({
+        id: "layout-split",
+        label: `${t("editor.layout.label")} · ${t("editor.layout.editor-pdf.name")}`,
+        keywords: "layout split editor pdf 布局 分栏",
+        icon: <Columns2 size={14} />,
+        onSelect: () => changeWorkspaceLayout("editor-pdf")
+      });
+    }
+    if (workspaceLayout !== "editor-only") {
+      quickOpenCommands.push({
+        id: "layout-editor",
+        label: `${t("editor.layout.label")} · ${t("editor.layout.editor-only.name")}`,
+        keywords: "layout editor code source 布局 仅编辑",
+        icon: <FileCode2 size={14} />,
+        onSelect: () => changeWorkspaceLayout("editor-only")
+      });
+    }
+    if (workspaceLayout !== "pdf-only") {
+      quickOpenCommands.push({
+        id: "layout-pdf",
+        label: `${t("editor.layout.label")} · ${t("editor.layout.pdf-only.name")}`,
+        keywords: "layout pdf preview 布局 仅预览",
+        icon: <FileText size={14} />,
+        onSelect: () => changeWorkspaceLayout("pdf-only")
+      });
+    }
+  }
+  if (!drawioPath && (plainWordCount ? loadedFile === activeFile : Boolean(activeMainFile))) {
+    quickOpenCommands.push({
+      id: "word-count",
+      label: t("editor.wordCountTitle"),
+      keywords: "word count texcount stats 字数 统计",
+      icon: <Hash size={14} />,
+      onSelect: () => void requestWordCount("full")
+    });
+  }
+  quickOpenCommands.push(
+    {
+      id: "comments",
+      label: t("common.comments"),
+      keywords: "comments review mentions 批注 评论",
+      icon: <MessageSquare size={14} />,
+      onSelect: () => {
+        const opening = sidePanel !== "comments" || Boolean(singleCommentId);
+        setSingleCommentId(null);
+        if (opening) setCommentScope("project");
+        setSidePanel(opening ? "comments" : null);
+      }
+    },
+    {
+      id: "snapshots",
+      label: t("history.projectSnapshotsButton"),
+      keywords: "history snapshots restore 历史 快照",
+      icon: <FileClock size={14} />,
+      onSelect: () => setHistoryOpen(true)
+    },
+    {
+      id: "settings",
+      label: t("common.settings"),
+      keywords: "settings preferences editor compiler 设置 偏好",
+      icon: <Settings size={14} />,
+      onSelect: () => setSidePanel(sidePanel === "settings" ? null : "settings")
+    }
+  );
+  if (showCitationLibrary) quickOpenCommands.push({
+    id: "citations",
+    label: t("citationLibrary.title"),
+    keywords: "citation bibliography bibtex references 引用 文献",
+    icon: <BookMarked size={14} />,
+    onSelect: () => setCitationLibraryOpen(true)
+  });
+  if (project.ownerId === user.id) {
+    quickOpenCommands.push({
+      id: "git",
+      label: t("git.title"),
+      keywords: "git github backup commit 备份",
+      icon: <GitBranch size={14} />,
+      onSelect: () => setGitOpen(true)
+    });
+  }
+  quickOpenCommands.push({
+    id: "toggle-theme",
+    label: t(siteTheme === "dark" ? "navigation.switchToLightTheme" : "navigation.switchToDarkTheme"),
+    keywords: "theme dark light appearance 主题 深色 浅色 外观",
+    icon: siteTheme === "dark" ? <Sun size={14} /> : <Moon size={14} />,
+    onSelect: () => setTheme(siteTheme === "dark" ? "light" : "dark")
+  });
+
+  const toggleDiffHighlight = () => {
+    setDiffHighlightOn((prev) => {
+      const next = !prev;
+      try { window.localStorage.setItem("texlite:vdiff-highlight", next ? "1" : "0"); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const applyBranchSwitchResult = async (res: BranchStateResponse & { mainFile?: string; branch?: ProjectBranch | null; extractedCount?: number }, verb: string) => {
+    setBranches(res.branches);
+    setActiveBranchId(res.activeBranchId);
+    setBaseBranchId(res.baseBranchId);
+    setBranchDiffSummary(res.diffSummary);
+    if (res.mainFile) {
+      setActiveMainFile(res.mainFile);
+      setProject((current) => current ? { ...current, mainFile: res.mainFile! } : current);
+    }
+    const nextFiles = await loadFiles();
+    const targetPath = res.mainFile && nextFiles?.some((f) => f.path === res.mainFile)
+      ? res.mainFile
+      : nextFiles?.find((f) => f.type === "file" && f.path.toLowerCase().endsWith(".tex"))?.path;
+    const targetEntry = nextFiles?.find((f) => f.path === targetPath);
+    if (targetEntry) await openFile(targetEntry);
+    const label = res.branch ? `${res.branch.name}${res.branch.label ? ` (${res.branch.label})` : ""}` : "";
+    setNotice(res.extractedCount ? `${verb} ${label}，共解压 ${res.extractedCount} 个文件` : `${verb} ${label}`);
+  };
+
+  const handleCheckoutBranch = async (branchId: string) => {
+    if (branchBusy) return;
+    setBranchBusy(true);
+    try {
+      await save().catch(() => undefined);
+      const res = await api<BranchStateResponse & { mainFile?: string; branch?: ProjectBranch | null }>(
+        `/api/projects/${projectId}/branches/${encodeURIComponent(branchId)}/checkout`,
+        { method: "POST" }
+      );
+      await applyBranchSwitchResult(res, "已切换至版本");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBranchBusy(false);
+    }
+  };
+
+  const handleUploadZipVersion = async (file: File, label: string) => {
+    setBranchBusy(true);
+    try {
+      await save().catch(() => undefined);
+      const data = new FormData();
+      data.append("file", file);
+      const qs = label ? `?label=${encodeURIComponent(label)}` : "";
+      const res = await api<BranchStateResponse & { mainFile?: string; branch?: ProjectBranch | null; extractedCount?: number }>(
+        `/api/projects/${projectId}/branches/upload-zip${qs}`,
+        { method: "POST", body: data }
+      );
+      await applyBranchSwitchResult(res, "已上传并切换至新版");
+    } finally {
+      setBranchBusy(false);
+    }
+  };
+
+  const handleCreateSnapshotVersion = async (label: string) => {
+    setBranchBusy(true);
+    try {
+      await save().catch(() => undefined);
+      const res = await api<BranchStateResponse & { branch?: ProjectBranch | null }>(
+        `/api/projects/${projectId}/branches`,
+        { method: "POST", body: JSON.stringify({ label }) }
+      );
+      setBranches(res.branches);
+      setActiveBranchId(res.activeBranchId);
+      setBaseBranchId(res.baseBranchId);
+      setBranchDiffSummary(res.diffSummary);
+      setNotice(`已创建演进版本 ${res.branch?.name ?? ""}`);
+    } finally {
+      setBranchBusy(false);
+    }
+  };
+
+  const handleOpenChangedFile = (filePath: string) => {
+    const entry = files.find((f) => f.path === filePath);
+    if (entry) void openFile(entry);
+  };
+
+  const handleToggleAnnotationMode = () => {
+    setAnnotationMode((prev) => {
+      const next = !prev;
+      if (!next) {
+        setDraftAnnotation(null);
+      }
+      return next;
+    });
+  };
+
+  const handleAnnotationSelect = (draft: PaperAnnotationDraft) => {
+    setInspectingAnnotation(null);
+    setActiveAnnotationId(null);
+    setDraftAnnotation(draft);
+  };
+
+  const handleAnnotationClick = (annotation: PaperAnnotation, anchor: PopoverAnchor) => {
+    setDraftAnnotation(null);
+    setActiveAnnotationId(annotation.id);
+    setInspectingAnnotation({ annotation, anchor });
+  };
+
+  const handleEditorAnnotationClick = (id: string, anchor: PopoverAnchor) => {
+    const found = paperAnnotations.find((a) => a.id === id);
+    if (found) handleAnnotationClick(found, anchor);
+  };
+
+  const handleCreatePaperAnnotation = async (noteText: string) => {
+    if (!draftAnnotation) return;
+    setAnnotationSaving(true);
+    try {
+      const created = await createPaperAnnotation(projectId, {
+        sourceKind: draftAnnotation.sourceKind,
+        quoteText: draftAnnotation.quoteText,
+        noteText,
+        pageNumber: draftAnnotation.pageNumber,
+        rects: draftAnnotation.rects,
+        filePath: draftAnnotation.filePath,
+        startOffset: draftAnnotation.startOffset,
+        endOffset: draftAnnotation.endOffset,
+        startLine: draftAnnotation.startLine,
+        endLine: draftAnnotation.endLine
+      });
+      setPaperAnnotations((prev) => [created, ...prev]);
+      setDraftAnnotation(null);
+      setActiveAnnotationId(created.id);
+      setActivityLogRefresh((n) => n + 1);
+      setActivityLogCount((c) => c + 1);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setAnnotationSaving(false);
+    }
+  };
+
+  const handleUpdatePaperAnnotation = async (annotationId: string, patch: { noteText?: string; resolved?: boolean }) => {
+    setAnnotationSaving(true);
+    try {
+      const updated = await updatePaperAnnotation(projectId, annotationId, patch);
+      setPaperAnnotations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setInspectingAnnotation((cur) => (cur && cur.annotation.id === updated.id ? { ...cur, annotation: updated } : cur));
+      setActivityLogRefresh((n) => n + 1);
+      setActivityLogCount((c) => c + 1);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setAnnotationSaving(false);
+    }
+  };
+
+  const handleDeletePaperAnnotation = async (annotationId: string) => {
+    setAnnotationSaving(true);
+    try {
+      await deletePaperAnnotation(projectId, annotationId);
+      setPaperAnnotations((prev) => prev.filter((item) => item.id !== annotationId));
+      setInspectingAnnotation((cur) => (cur && cur.annotation.id === annotationId ? null : cur));
+      setActiveAnnotationId((cur) => (cur === annotationId ? null : cur));
+      setActivityLogRefresh((n) => n + 1);
+      setActivityLogCount((c) => c + 1);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setAnnotationSaving(false);
+    }
+  };
+
+  const handleJumpToAnnotation = (item: PaperAnnotation) => {
+    setActiveAnnotationId(item.id);
+    if (item.sourceKind === "pdf" && item.pageNumber) {
+      if (workspaceLayout === "editor-only") changeWorkspaceLayout("editor-pdf");
+      choosePreviewSurface("pdf");
+      setFocusPdfPage({ page: item.pageNumber, nonce: Date.now() });
+    } else if (item.sourceKind === "editor" && item.filePath) {
+      if (workspaceLayout === "pdf-only") changeWorkspaceLayout("editor-pdf");
+      jumpToSource(item.filePath, item.startLine ?? 1, 1);
+    }
+  };
+
+  return <div className={`workspace${annotationMode ? " is-annotation-mode" : ""}${phone && mobileImmersive ? " is-mobile-immersive" : ""}`} data-dim-pdf={editorPreferences.dimPdfPaper || undefined} data-texlite-tooltips={editorPreferences.showTooltips ? "on" : "off"}>
+    <WorkspaceTopbar
+      compileSucceeded={compileSucceeded}
+      agentTerminal={showEditor && agentAccess.visible && project.permission !== "read" ? { open: terminalOpen, activeCount: agentAccess.activeCount, toggle: () => setTerminalOpen((value) => !value) } : undefined}
+      site={site} project={project} activeFile={drawioPath ?? activeFile} saveStateLabel={drawioPath ? "" : saveStateLabel}
+      vimActive={showEditor && !drawioPath && editorPreferences.vimMode && vimActiveFile === activeFile} activeSessions={activeSessions} collaborationStatus={collaborationStatus}
+      reconnectCollaboration={reconnectCollaboration} protocolUpgradeRequired={protocolUpgradeRequired} showEditor={showEditor} filesCollapsed={phone ? !phoneFilesOpen : filesCollapsed}
+      toggleFilesPanel={toggleFilesPanel} workspaceLayout={workspaceLayout} changeWorkspaceLayout={changeWorkspaceLayout}
+      onBack={() => { void (drawioEditor.current?.confirmClose() ?? Promise.resolve(true)).then((confirmed) => { if (confirmed) onBack(); }); }} onShare={() => setShareOpen(true)} showCitationLibrary={showCitationLibrary}
+      citationLibraryOpen={citationLibraryOpen} onCitationLibrary={() => setCitationLibraryOpen(true)}
+      onHistory={() => setHistoryOpen(true)} onGit={() => setGitOpen(true)} canManageGit={project.ownerId === user.id}
+      formatting={formatting} readOnly={readOnly} collaborationSynced={collaborationSynced}
+      onToggleComments={() => {
+        const opening = sidePanel !== "comments" || Boolean(singleCommentId);
+        setSingleCommentId(null);
+        if (opening) setCommentScope("project");
+        setSidePanel(opening ? "comments" : null);
+      }}
+      commentsOpen={sidePanel === "comments"} unresolvedCommentCount={projectCommentSummary?.unresolvedCount ?? project.unresolvedCommentCount ?? 0}
+      onToggleSettings={() => setSidePanel(sidePanel === "settings" ? null : "settings")}
+      settingsOpen={sidePanel === "settings"} compileBusy={compileBusy} sharedCompiling={sharedCompiling} showCompileShortcut={saveShortcutMode === "compile"}
+      localCompiling={localCompiling} cancelling={cancelling} onCompile={() => void compile()} onCancelCompile={() => void cancelCompile()}
+      changingCompileEngine={changingCompileEngineFor === projectId} onCompileEngineChange={(engine) => void changeCompileEngine(engine)}
+      annotationMode={annotationMode}
+      annotationCount={paperAnnotations.filter((a) => !a.resolved).length}
+      annotationDrawerOpen={annotationDrawerOpen}
+      onToggleAnnotationMode={handleToggleAnnotationMode}
+      onToggleAnnotationDrawer={() => {
+        setAnnotationDrawerOpen((v) => {
+          const next = !v;
+          if (next) setActivityLogOpen(false);
+          return next;
+        });
+      }}
+      activityLogOpen={activityLogOpen}
+      activityLogCount={activityLogCount}
+      onToggleActivityLog={() => {
+        setActivityLogOpen((v) => {
+          const next = !v;
+          if (next) setAnnotationDrawerOpen(false);
+          return next;
+        });
+      }}
+    />
+    {branches.length > 0 && <VersionEvolutionBar
+      branches={branches}
+      activeBranchId={activeBranchId}
+      baseBranch={baseBranch}
+      diffSummary={branchDiffSummary}
+      diffHighlightOn={diffHighlightOn}
+      onToggleDiffHighlight={toggleDiffHighlight}
+      busy={branchBusy}
+      readOnly={readOnly}
+      maxUploadSizeMB={site.maxUploadSizeMB}
+      onCheckout={handleCheckoutBranch}
+      onUploadZipVersion={handleUploadZipVersion}
+      onCreateSnapshotVersion={handleCreateSnapshotVersion}
+      onOpenChangedFile={handleOpenChangedFile}
+    />}
+    {protocolUpgradeRequired && <div className="workspace-update-banner" role="alert">
+      <AlertTriangle size={15} />
+      <span>{t("workspaceUpdates.protocolUpgrade")}</span>
+      <button type="button" onClick={() => window.location.reload()}>{t("common.reload")}</button>
+    </div>}
+    {draftResetFailed && <div className="workspace-update-banner" role="alert">
+      <AlertTriangle size={15} />
+      <span>{t("editor.collaboration.draftCleanupFailed")}</span>
+    </div>}
+    <div className={`compile-status-slot${showEditor && terminalOpen ? " is-floating" : ""}`} role="status">
+      {compileStatusMessage && <div className={`compile-status-strip${compileOutcome === "failed" ? " failed" : ""}`}>{compileBusy ? <LoaderCircle className="spin" size={14} aria-hidden /> : <AlertTriangle size={14} aria-hidden />}<span>{compileStatusMessage}</span></div>}
+    </div>
+    {(chktex.error || formatterRecovery || remoteFormatLease) && <div className="client-tool-recoveries">
+      {chktex.error && <div className="client-tool-recovery" role="alert" title={chktex.error}><AlertTriangle size={15} /><span><strong>{t("chktex.recoveryTitle")}</strong>{t("chktex.recoveryHint")}</span><div className="client-tool-recovery-actions"><button type="button" onClick={chktex.retry}>{t("common.retry")}</button></div><button type="button" className="formatter-diagnostics-dismiss" title={t("common.close")} aria-label={t("common.close")} onClick={chktex.dismissError}><X size={13} /></button></div>}
+      {showFormatterRecovery && <div className="client-tool-recovery" role="alert" title={formatterRecovery.detail}><AlertTriangle size={15} /><span><strong>{t(formatterRecovery.kind === "format" ? "editor.texFmtOptionsRecoveryTitle" : formatterRecovery.kind === "load" ? "editor.texFmtRecoveryTitle" : "editor.texFmtRuntimeRecoveryTitle")}</strong>{t("editor.clientToolRecoveryHint")}</span><div className="client-tool-recovery-actions"><button type="button" disabled={formatterRecovery.target.selection ? formatting || readOnly : !availableFormatPath} onClick={() => requestFormatterRetry()}>{t("common.retry")}</button>{project.permission === "owner" && formatterRecovery.kind === "format" && projectTexFmtConfig.trim() && <button type="button" disabled={formatterRecovery.target.selection ? formatting || readOnly : !availableFormatPath} onClick={() => requestFormatterRetry(true)}>{t("editor.resetFormatterOptions")}</button>}<button type="button" onClick={() => window.location.reload()}>{t("common.reload")}</button></div><button type="button" className="formatter-diagnostics-dismiss" title={t("common.close")} aria-label={t("common.close")} onClick={() => setFormatterRecovery(null)}><X size={13} /></button></div>}
+      {remoteFormatLease && <div className="client-tool-recovery format-lease-status" role="status"><LoaderCircle className="spin" size={15} /><span>{t("editor.formattingBy", { name: remoteFormatLease.holderName })}</span></div>}
+    </div>}
+    {historyWarning && <div className="client-tool-recovery" role="status"><AlertTriangle size={15} /><span>{t("history.saveWarning")}</span></div>}
+    {error && <div className="toast" onClick={() => setError("")}>{error}</div>}
+    {notice && <div className="toast success" onClick={() => setNotice("")}>{notice}</div>}
+    <Group orientation="horizontal" className="work-grid" {...panelLayout}>
+      {showEditor && <WorkspaceFilePanel drawioEditorUrl={site.drawioEditorUrl} tikzGalleryEnabled={site.tikzGalleryEnabled === true} setTikzGalleryOpen={setTikzGalleryOpen}
+        phoneDrawer={phone ? { open: phoneFilesOpen, onClose: () => setPhoneFilesOpen(false) } : undefined}
+        project={project} filesPanel={filesPanel} visibleEntries={visibleEntries} persistedSourceSizes={persistedSourceSizes}
+        deletedPath={filesEvent?.kind === "delete" ? filesEvent.path : null}
+        activeFile={activeFile} activeMainFile={activeMainFile} selectedFile={selectedFile}
+        selectedFolder={selectedFolder} expandedFolders={expandedFolders} fileDragActive={fileDragActive}
+        uploadingFiles={uploadingFiles} uploadFeedback={uploadFeedback} readOnly={readOnly}
+        editorFontSize={editorPreferences.fontSize}
+        outline={outline} sourceCursorStore={sourceCursorStore} wordCountBusy={wordCountBusy}
+        plainWordCount={plainWordCount} canCountFull={!drawioPath && (plainWordCount ? loadedFile === activeFile : Boolean(activeMainFile))}
+        hasSelection={!drawioPath && Boolean(selection.selectedText.trim()) && (plainWordCount || /\.(?:tex|sty|cls)$/i.test(activeFile))} uploadInput={uploadInput}
+        setSelectedFolder={setSelectedFolder} setExpandedFolders={setExpandedFolders}
+        setMoveEntry={setMoveEntry} setMoveName={setMoveName} setMoveDestination={setMoveDestination}
+        setDeleteEntry={setDeleteEntry} setFileDialogError={setFileDialogError}
+        setNewFolderName={setNewFolderName} setNewFolderOpen={setNewFolderOpen}
+        openNewFile={openNewFile}
+        setQuickOpen={(open) => { if (open) openQuickOpenInMode("files"); else setQuickOpen(false); }}
+        onProjectSearch={() => setProjectSearchOpen(true)}
+        setFileDragActive={setFileDragActive} dismissUploadFeedback={dismissUploadFeedback} setFilesCollapsed={setFilesCollapsed}
+        onError={setError}
+        uploadFiles={uploadFiles} refreshFiles={() => { void loadFiles().catch((error) => setNotice(errorMessage(error))); }} upload={upload} openFile={(entry) => { openFile(entry); if (phone) setPhoneFilesOpen(false); }} movePathToFolder={movePathToFolder} copyPath={copyPath}
+        jumpToSource={(...args) => { jumpToSource(...args); if (phone) setPhoneFilesOpen(false); }}
+        syncSourceToPdf={phone || !pdfIdentity ? undefined : (path, line, column) => syncSourceToPdf(pdfIdentity, path, line, column)} onWordCount={(mode) => void requestWordCount(mode)}
+      />}
+      {showEditor && !phone && <Separator className="resize-handle"><GripVertical size={12} /></Separator>}
+      {showEditor && <WorkspaceEditorPanel figurePdf={figurePdf}
+        formatControls={!readOnly && !drawioPath && isFormattableLatexFile(activeFile) ? {
+          busy: formatting,
+          disabled: !availableFormatPath,
+          hasSelection: () => selectionRef.current.startOffset < selectionRef.current.endOffset,
+          onFormatFile: requestFileFormat,
+          onFormatSelection: () => void formatSelectedSource()
+        } : null}
+        alternativeEditor={drawioPath ? <Suspense fallback={<div className="preview-empty"><LoaderCircle className="spin" size={22} /></div>}><DrawioEditor ref={drawioEditor} key={`${projectId}:${drawioPath}`} projectId={projectId} path={drawioPath} editorUrl={site.drawioEditorUrl} readOnly={project.permission === "read"}
+          onClose={() => {
+            setDrawioPath(null);
+            setSelectedFile((selected) => selected === drawioPath ? activeFile : selected);
+          }}
+          onChanged={() => { void loadFiles().catch((error) => setError(errorMessage(error))); }} /></Suspense> : undefined}
+        mobileSync={!drawioPath && phone && sidePanel !== "comments" ? markdownActive
+          ? { disabled: loadedFile !== activeFile, onClick: showCursorInMarkdown, label: t("editor.markdown.showInPreview") }
+          : { disabled: !pdfUrl || !canSyncWithPdf, onClick: syncCurrentSourceToPdf } : undefined}
+        terminal={terminalOpen ? ({ maximized, toggleMaximized }) => <Suspense fallback={<div className="agent-task-empty"><LoaderCircle className="spin" size={18} /></div>}><AgentTerminal projectId={projectId} readOnly={readOnly} onHide={() => setTerminalOpen(false)} maximized={maximized} onToggleMaximized={toggleMaximized}
+          review={agentChanges} activeChangeId={activeAgentChangeId} onShowChange={showAgentChange} reviewFocus={agentReviewFocus}
+          pasteRequest={agentPasteRequest} onPasteFinished={finishAgentPaste} /></Suspense> : null}
+        project={project} projectId={projectId} activeFile={activeFile} mainFile={activeMainFile} openTabs={openTabs}
+        content={content} loadedFile={loadedFile} readOnly={readOnly} comments={comments}
+        focusComment={focusComment} editorPreferences={editorPreferences} onVimActiveFileChange={setVimActiveFile} completionIndex={completionIndex}
+        nativeSpellCheck={spellingActive && (!harperActive || spellCheck.nativeFallback)} spellCheckIssues={spellCheck.issues}
+        spellCheckJump={spellCheck.jump} sourceJump={sourceJump} onSourceJumpHandled={finishSourceJump} collaborativeText={collaborativeText}
+        collaborationAwareness={collaboration.awareness} undoManager={activeFile && canTrackUndo ? collaboration.getUndoManager(activeFile) : undefined}
+        editorNotice={editorNotice} activateTab={activateTab} closeTab={closeTab}
+        handleTabKeyDown={handleTabKeyDown} reorderTab={reorderTab} updateEditorContent={updateEditorContent}
+        setSelection={(selectedText, startOffset, endOffset) => setSelection({ selectedText, startOffset, endOffset })}
+        onAddComment={(selectedText, startOffset, endOffset, source) => openComment({ selectedText, startOffset, endOffset }, source)}
+        onSelectionHistory={(selectedText, startOffset, endOffset, source) => {
+          setSelectionHistoryTarget({ filePath: activeFile, selection: { selectedText, startOffset, endOffset }, source });
+        }}
+        onCommentClick={openCommentFromSource}
+        onSpellCheckReplace={replaceSpellCheckIssue} onReferenceNavigate={navigateToReference} onCursor={updateSourceCursor} cursorMemory={cursorMemory}
+        versionDiff={baseBranch && activeFile && !drawioPath ? { enabled: diffHighlightOn, baseContent: baseFileContent, baseLabel: baseFileBranchLabel || baseBranch.name } : null}
+        paperAnnotation={{ enabled: annotationMode, filePath: activeFile, annotations: paperAnnotations, draft: draftAnnotation, activeId: activeAnnotationId }}
+        onPaperAnnotationSelect={handleAnnotationSelect}
+        onPaperAnnotationClick={handleEditorAnnotationClick}
+        agentChanges={activeAgentChanges} activeAgentChangeId={activeAgentChangeId}
+        agentChangeReveal={agentChangeReveal?.path === activeFile ? agentChangeReveal : null} onAgentChangesStale={agentChanges.refreshSoon}
+        onOpenAgentChange={agentPanelAvailable ? openAgentChangeReview : undefined}
+      />}
+      {showPreview && <WorkspacePreviewPanel
+        mobileSync={phone}
+        commentsOpen={sidePanel === "comments"} onCommentsHost={setCommentsHost}
+        projectId={projectId} activeMainFile={activeMainFile} previewTab={previewSurface} diagnosticTab={diagnosticTab}
+        pdfUrl={pdfUrl} pdfLoadingMode={pdfLoadingMode} pdfLoading={pdfLoading} pdfCompiledAt={pdfCompiledAt}
+        pdfSizeBytes={pdfSizeBytes} pdfEngine={pdfEngine} pdfCompiledLabel={pdfCompiledLabel} pdfTargetLabel={pdfTargetLabel} pdfDownloadUrl={pdfDownloadUrl}
+        pdfTarget={pdfTarget} pdfViewMemory={pdfViewMemory} pdfViewport={pdfViewport} showPdfOutline={editorPreferences.showPdfOutline} activeFile={activeFile}
+        compileBusy={compileBusy} compileLog={compileLog} compileDiagnostics={compileDiagnostics}
+        artifacts={artifacts} submission={submission}
+        artifactPreview={artifactPreview} artifactLoading={artifactLoading} cleaning={cleaning}
+        readOnly={readOnly} collaborationSynced={collaborationSynced} workspaceLayout={workspaceLayout} showSyncResize={!drawioPath && showEditor && showPreview}
+        selectPreviewTab={choosePreviewSurface} markdown={markdownPreview}
+        changeWorkspaceLayout={changeWorkspaceLayout} onSetPdfViewport={setPdfViewport} onResetPdfViewport={resetPdfViewport} onPdfDisplayed={pdfDisplayed}
+        syncVisiblePdfToSource={() => syncVisiblePdfToSource(pdfIdentity)}
+        syncCurrentSourceToPdf={syncCurrentSourceToPdf}
+        syncPdfToSource={(page, x, y) => syncPdfToSource(pdfIdentity, page, x, y)}
+        canSyncWithPdf={!drawioPath && canSyncWithPdf} canSyncPdfToSource={!drawioPath && canSyncPdfToSource} files={files}
+        jumpToSource={jumpToSource} onSetCleanMode={setCleanMode}
+        viewArtifact={viewArtifact}
+        annotationMode={annotationMode}
+        paperAnnotations={paperAnnotations}
+        draftAnnotation={draftAnnotation}
+        activeAnnotationId={activeAnnotationId}
+        focusPdfPage={focusPdfPage}
+        onAnnotationSelect={handleAnnotationSelect}
+        onAnnotationClick={handleAnnotationClick}
+      />}
+      <WorkspaceContextPanel key={projectId}
+        phone={phone}
+        commentsHost={showPreview ? commentsHost : undefined}
+        sidePanel={sidePanel} onClose={() => setSidePanel(null)} project={project} projectId={projectId}
+        site={site} files={files} currentUserId={user.id} comments={singleCommentId ? comments : reviewComments} commentDraftStore={commentDraftStore} commentsLoading={singleCommentId ? fileCommentsLoading : reviewCommentsLoading}
+        commentsError={(singleCommentId ? fileCommentsError : reviewCommentsError) || mentionsError} onRetryComments={singleCommentId ? retryFileComments : retryReviewComments} activeFile={activeFile}
+        singleCommentId={singleCommentId} onShowAllComments={() => { setSingleCommentId(null); setCommentScope("project"); }}
+        hasProjectCommentsScope={hasProjectCommentsScope} commentScope={commentScope} onCommentScopeChange={setCommentScope}
+        focusedCommentId={sourceCommentTarget?.filePath === activeFile ? sourceCommentTarget.id : focusComment?.id}
+        commentFocusNonce={sourceCommentTarget?.nonce}
+        onClearFocusComment={() => { setSourceCommentTarget(null); setFocusComment(null); setTargetMention(null); }} unreadMentions={unreadMentions}
+        onMarkMentionRead={markMentionRead} onMarkAllMentionsRead={markAllMentionsRead}
+        targetCommentId={targetMention?.commentId} targetReplyId={targetMention?.replyId}
+        onFocusComment={focusReviewComment} onToggleComment={toggleComment}
+        onReplyComment={replyToComment} onEditComment={editComment} onDeleteComment={deleteComment}
+        onEditCommentReply={editCommentReply} onDeleteCommentReply={deleteCommentReply}
+        onAskAgentAboutComment={agentAccess.enabled && project.permission !== "read" && !phone ? askAgentAboutComment : undefined}
+        dictionaryWords={dictionaryWords} onDictionaryChange={setDictionaryWords}
+        editorPreferences={editorPreferences} onEditorPreferences={updateEditorPreferences} harper={harper}
+        writingChecks={{ ...spellCheck.overview, jumpToIssue: (index) => navigateFromDrawio(() => {
+          if (workspaceLayoutRef.current === "pdf-only") setWorkspaceLayout("editor-pdf");
+          spellCheck.overview.jumpToIssue(index);
+        }) }}
+        onProject={applyProjectSettings}
+      />
+    </Group>
+    {wordCountOpen && <LazyModal title={t("editor.wordCountTitle")} onClose={() => setWordCountOpen(false)}><WordCountDialog open mode={wordCountMode} path={wordCountPath} busy={wordCountBusy}
+      error={wordCountError} result={wordCountResult} plainResult={wordCountPlainResult} onOpenChange={setWordCountOpen} /></LazyModal>}
+    <FileFormatConfirmation {...fileFormat.dialog} />
+    <WorkspaceDialogs
+      projectSearchOpen={projectSearchOpen} setProjectSearchOpen={setProjectSearchOpen}
+      onSearchNavigate={(path, line, column, matchText) => {
+        if (workspaceLayout === "pdf-only") changeWorkspaceLayout(phone ? "editor-only" : "editor-pdf");
+        if (phone) setPhoneFilesOpen(false);
+        jumpToSource(path, line, column, matchText);
+      }}
+      user={user} project={project} projectId={projectId} activeFile={activeFile}
+      content={content} maxCitationBibtexBytes={site.maxCitationBibtexBytes} files={files} directoryEntries={directoryEntries} readOnly={readOnly}
+      resourcePreview={resourcePreview} resourcePreviewLoading={resourcePreviewLoading}
+      setResourcePreview={setResourcePreview} setResourcePreviewLoading={setResourcePreviewLoading}
+      uploadConflict={uploadConflict} setUploadConflict={setUploadConflict} dismissUploadFeedback={dismissUploadFeedback} uploadFiles={uploadFiles}
+      cleanMode={cleanMode} setCleanMode={setCleanMode} cleanCompile={cleanCompile}
+      newFileKind={newFileKind} closeNewFile={closeNewFile} newFilePath={newFilePath}
+      setNewFilePath={setNewFilePath} newFolderOpen={newFolderOpen} setNewFolderOpen={setNewFolderOpen}
+      newFolderName={newFolderName} setNewFolderName={setNewFolderName} selectedFolder={selectedFolder}
+      fileDialogError={fileDialogError} setFileDialogError={setFileDialogError}
+      createFile={createFile} createFolder={createFolder} moveEntry={moveEntry}
+      setMoveEntry={setMoveEntry} moveName={moveName} setMoveName={setMoveName}
+      moveDestination={moveDestination} setMoveDestination={setMoveDestination} movePath={movePath}
+      deleteEntry={deleteEntry} setDeleteEntry={setDeleteEntry} deleteActiveSessions={deleteActiveSessions}
+      deletingPath={deletingPath} deletingOpenDrawio={Boolean(deleteEntry && drawioPath && pathContains(deleteEntry.path, drawioPath))}
+      removePath={removePath} commentOpen={commentOpen} closeComment={closeComment}
+      commentSelection={commentSelection} commentSuggestion={commentSuggestion} setCommentSuggestion={setCommentSuggestion} commentText={commentText} setCommentText={setCommentText} commentSubmitting={commentSubmitting}
+      cancelComment={cancelComment} commentDraftRestored={commentDraftRestored} commentDraftCanRetarget={commentDraftCanRetarget}
+      useCurrentCommentSelection={useCurrentCommentSelection}
+      commentError={commentError} addComment={addComment}
+      shareOpen={shareOpen} setShareOpen={setShareOpen} onSharedMemberCountChange={updateSharedMemberCount} citationLibraryOpen={showCitationLibrary && citationLibraryOpen}
+      setCitationLibraryOpen={setCitationLibraryOpen} insertCitationAtCursor={insertCitationAtCursor}
+      tikzGalleryOpen={tikzGalleryOpen} setTikzGalleryOpen={setTikzGalleryOpen} tikzGalleryFolder={selectedFolder} addFile={addFile}
+      quickOpen={quickOpen} setQuickOpen={setQuickOpen} quickOpenMode={quickOpenRequest.mode} quickOpenRequestNonce={quickOpenRequest.nonce} quickOpenCommands={quickOpenCommands} openFile={openFile}
+      selectionHistoryTarget={selectionHistoryTarget} closeSelectionHistory={() => setSelectionHistoryTarget(null)}
+      historyOpen={historyOpen} setHistoryOpen={setHistoryOpen} gitOpen={gitOpen} setGitOpen={setGitOpen}
+      save={save} permissionDowngrade={permissionDowngrade} permissionDowngradeBusy={permissionDowngradeBusy}
+      permissionDowngradeError={permissionDowngradeError}
+      dismissPermissionDowngrade={dismissPermissionDowngrade} discardPermissionDraft={discardPermissionDraft}
+    />
+    <PaperAnnotationPopover
+      draft={draftAnnotation}
+      inspecting={inspectingAnnotation}
+      saving={annotationSaving}
+      onClose={() => { setDraftAnnotation(null); setInspectingAnnotation(null); }}
+      onCreate={handleCreatePaperAnnotation}
+      onUpdate={handleUpdatePaperAnnotation}
+      onDelete={handleDeletePaperAnnotation}
+    />
+    {phone && showPreview && previewSurface === "pdf" && (
+      <div className={`mobile-reader-fab-bar${mobileImmersive ? " is-immersive" : ""}`}>
+        {mobileImmersive && (
+          <button
+            type="button"
+            className={`mobile-reader-fab is-anno${annotationMode ? " is-active" : ""}`}
+            onClick={handleToggleAnnotationMode}
+            title="开关批注模式"
+          >
+            <Highlighter size={13} aria-hidden="true" />
+            <span>{annotationMode ? "批注中" : "批注"}</span>
+            {paperAnnotations.filter((a) => !a.resolved).length > 0 && (
+              <span className="mobile-reader-fab-badge">{paperAnnotations.filter((a) => !a.resolved).length}</span>
+            )}
+          </button>
+        )}
+        <button
+          type="button"
+          className="mobile-reader-fab"
+          onClick={() => setMobileImmersive((v) => !v)}
+          title={mobileImmersive ? "退出沉浸阅读" : "全屏沉浸阅读"}
+        >
+          {mobileImmersive ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />}
+          <span>{mobileImmersive ? "退出沉浸" : "沉浸阅读"}</span>
+        </button>
+      </div>
+    )}
+    <PaperAnnotationDrawer
+      open={annotationDrawerOpen}
+      annotationMode={annotationMode}
+      annotations={paperAnnotations}
+      activeId={activeAnnotationId}
+      onClose={() => setAnnotationDrawerOpen(false)}
+      onJump={handleJumpToAnnotation}
+      onToggleResolved={(item) => handleUpdatePaperAnnotation(item.id, { resolved: !item.resolved })}
+      onDelete={handleDeletePaperAnnotation}
+    />
+    <ProjectActivityLogDrawer
+      open={activityLogOpen}
+      projectId={projectId}
+      projectName={project.name}
+      refreshSignal={activityLogRefresh + branches.length}
+      onClose={() => setActivityLogOpen(false)}
+      onTotalChange={setActivityLogCount}
+      onJumpFile={(filePath, line) => {
+        if (workspaceLayout === "pdf-only") changeWorkspaceLayout("editor-pdf");
+        jumpToSource(filePath, line ?? 1, 1);
+      }}
+      onJumpPdfPage={(page) => {
+        if (workspaceLayout === "editor-only") changeWorkspaceLayout("editor-pdf");
+        choosePreviewSurface("pdf");
+        setFocusPdfPage({ page, nonce: Date.now() });
+      }}
+    />
+  </div>;
+}
