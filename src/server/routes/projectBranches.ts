@@ -1,4 +1,5 @@
 import { appendProjectActivity } from "../projectActivityLog.js";
+import { scheduleAutoHarvestForProject } from "./researchHub.js";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -543,6 +544,7 @@ export function registerProjectBranchRoutes(app: FastifyInstance, context: Proje
           branchName: name,
           branchLabel: label
         });
+        scheduleAutoHarvestForProject(config, db, id);
         return reply.code(201).send({ branch, mainFile: newMainFile, extractedCount: extractedFiles.length, ...payload });
       }, { preflight: () => { requireEditableProject(db, id, user); } });
     } catch (error) {

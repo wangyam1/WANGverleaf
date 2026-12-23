@@ -1,0 +1,2148 @@
+/* Auto-PPT Studio — Light & Dark TexLite Theme Compatible */
+.autoppt-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 22px 28px;
+  max-width: 1560px;
+  margin: 0 auto;
+  color: var(--ui-text, #222b27);
+  min-height: calc(100vh - 64px);
+}
+
+@keyframes autoppt-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes autoppt-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+
+.autoppt-spin {
+  animation: autoppt-spin 0.9s linear infinite;
+  flex: none;
+}
+
+/* Hero Bar */
+.autoppt-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-border, #e2e6e3);
+  border-radius: 14px;
+  padding: 16px 20px;
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.autoppt-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.autoppt-hero-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: var(--ui-accent-bg, #e8f2ed);
+  border: 1px solid var(--ui-accent-border, #8eb89e);
+  color: var(--ui-accent, #196b4b);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.autoppt-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.autoppt-hero-title-row h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: var(--ui-text);
+}
+
+.autoppt-hero-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--ui-muted, #55635a);
+}
+
+.autoppt-engine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--ui-border);
+}
+
+.autoppt-engine-pill.is-ready {
+  background: var(--ui-accent-bg, #e8f2ed);
+  border-color: var(--ui-accent-border, #8eb89e);
+  color: var(--ui-accent, #196b4b);
+}
+
+.autoppt-engine-pill.is-warn {
+  background: var(--ui-warning-bg, #fdf5df);
+  border-color: var(--ui-warning-border, #e2c67c);
+  color: var(--ui-warning, #7d520c);
+}
+
+.autoppt-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: autoppt-pulse 1.8s ease-in-out infinite;
+  flex: none;
+}
+
+.autoppt-hero-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.autoppt-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--ui-subtle, #f2f4f3);
+  border: 1px solid var(--ui-border-subtle, #ebedeb);
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-weight: 550;
+}
+
+.autoppt-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-subtle);
+  color: var(--ui-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.autoppt-icon-btn:hover {
+  background: var(--ui-hover);
+}
+
+/* Main Two-Column Layout */
+.autoppt-studio {
+  display: grid;
+  grid-template-columns: 368px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.autoppt-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.autoppt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.autoppt-card {
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-border, #e2e6e3);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.autoppt-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.autoppt-card-head h2 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ui-text);
+}
+
+/* Form Controls */
+.autoppt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.autoppt-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ui-muted);
+}
+
+.autoppt-source-pills {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.autoppt-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-subtle);
+  color: var(--ui-text);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.autoppt-pill-btn:hover {
+  background: var(--ui-hover);
+}
+
+.autoppt-pill-btn.is-active {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+  font-weight: 680;
+}
+
+/* PPT Skill Preset Cards */
+.autoppt-skill-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+
+.autoppt-skill-card {
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-subtle);
+  color: var(--ui-text);
+  cursor: pointer;
+  transition: all 130ms ease;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.autoppt-skill-card:hover {
+  background: var(--ui-hover);
+  border-color: var(--ui-border-strong);
+}
+
+.autoppt-skill-card.is-active {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+
+.autoppt-skill-card-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.autoppt-skill-icon {
+  color: var(--ui-accent);
+  display: inline-flex;
+  flex: none;
+}
+
+.autoppt-skill-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ui-text);
+}
+
+.autoppt-skill-tag {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+}
+
+.autoppt-skill-card.is-active .autoppt-skill-tag {
+  border-color: var(--ui-accent-border);
+  color: var(--ui-accent);
+}
+
+.autoppt-skill-desc {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+  line-height: 1.4;
+}
+
+/* Theme Swatches & Slide Count */
+.autoppt-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.autoppt-theme-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-subtle);
+  cursor: pointer;
+  color: var(--ui-text);
+  transition: all 120ms ease;
+}
+
+.autoppt-theme-swatch.is-active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-bg);
+  color: var(--ui-accent);
+  font-weight: 680;
+}
+
+.autoppt-swatch-preview {
+  width: 100%;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  gap: 4px;
+}
+
+.autoppt-swatch-bar {
+  height: 4px;
+  width: 56%;
+  border-radius: 3px;
+}
+
+.autoppt-swatch-card {
+  flex: 1;
+  border-radius: 3px;
+  opacity: 0.9;
+}
+
+.autoppt-swatch-label {
+  font-size: 11.5px;
+}
+
+.autoppt-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.autoppt-count-caption {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+}
+
+.autoppt-count-pills {
+  display: flex;
+  gap: 5px;
+}
+
+.autoppt-count-btn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-subtle);
+  color: var(--ui-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.autoppt-count-btn.is-active {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: var(--ui-primary-fg, #ffffff);
+}
+
+.autoppt-select,
+.autoppt-input,
+.autoppt-textarea {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.autoppt-select:focus,
+.autoppt-input:focus,
+.autoppt-textarea:focus {
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px var(--ui-focus-ring);
+}
+
+.autoppt-textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.autoppt-generate-btn {
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--ui-primary-bg, #196b4b), #0f766e);
+  color: var(--ui-primary-fg, #ffffff);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 9px 14px;
+  box-shadow: 0 4px 14px rgb(25 107 75 / 0.25);
+  transition: transform 90ms ease, filter 120ms ease;
+}
+
+.autoppt-generate-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.autoppt-generate-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.autoppt-generate-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.autoppt-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  margin-bottom: 10px;
+}
+
+.autoppt-alert.is-error {
+  background: var(--ui-danger-bg);
+  border: 1px solid var(--ui-danger-border);
+  color: var(--ui-danger);
+}
+
+/* Saved Decks List */
+.autoppt-deck-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.autoppt-deck-item {
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  padding: 10px 11px;
+  background: var(--ui-subtle);
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.autoppt-deck-item:hover {
+  background: var(--ui-hover);
+}
+
+.autoppt-deck-item.is-selected {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent);
+}
+
+.autoppt-deck-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.autoppt-deck-item-title {
+  font-size: 13px;
+  font-weight: 680;
+  color: var(--ui-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.autoppt-deck-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+.autoppt-deck-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.autoppt-deck-time {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+.autoppt-deck-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.autoppt-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  flex: none;
+}
+
+.autoppt-status-pill.is-running {
+  background: var(--ui-info-bg);
+  border: 1px solid var(--ui-info-border);
+  color: var(--ui-info);
+}
+
+.autoppt-status-pill.is-completed {
+  background: var(--ui-accent-bg);
+  border: 1px solid var(--ui-accent-border);
+  color: var(--ui-accent);
+}
+
+.autoppt-status-pill.is-failed {
+  background: var(--ui-danger-bg);
+  border: 1px solid var(--ui-danger-border);
+  color: var(--ui-danger);
+}
+
+.autoppt-trash-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+  padding: 3px 5px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.autoppt-trash-btn:hover {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+.autoppt-mini-danger {
+  border: 1px solid var(--ui-danger-border);
+  background: var(--ui-danger-solid);
+  color: #ffffff;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.autoppt-mini-cancel {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.autoppt-empty-mini {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 10px;
+  font-size: 12.5px;
+  color: var(--ui-muted);
+  text-align: center;
+}
+
+/* Welcome Empty State */
+.autoppt-welcome-card {
+  background: var(--ui-surface);
+  border: 1px dashed var(--ui-border-strong);
+  border-radius: 16px;
+  padding: 46px 32px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.autoppt-welcome-icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  background: var(--ui-accent-bg);
+  color: var(--ui-accent);
+  display: grid;
+  place-items: center;
+}
+
+.autoppt-welcome-card h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.autoppt-welcome-card p {
+  margin: 0;
+  max-width: 660px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ui-muted);
+}
+
+.autoppt-welcome-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 840px;
+  margin-top: 12px;
+}
+
+.autoppt-welcome-feature {
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  padding: 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ui-accent);
+}
+
+.autoppt-welcome-feature strong {
+  font-size: 13px;
+  color: var(--ui-text);
+}
+
+.autoppt-welcome-feature span {
+  font-size: 12px;
+  color: var(--ui-muted);
+  line-height: 1.45;
+}
+
+/* Active Deck Header */
+.autoppt-deck-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  padding: 14px 18px;
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.autoppt-deck-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.autoppt-deck-title-row h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.autoppt-deck-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+
+.autoppt-meta-tag {
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+}
+
+.autoppt-meta-tag.is-skill {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent-border);
+  color: var(--ui-accent);
+  font-weight: 600;
+}
+
+.autoppt-meta-tag.is-engine {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.autoppt-link-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ui-accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.autoppt-link-btn:hover {
+  text-decoration: underline;
+}
+
+.autoppt-deck-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.autoppt-quick-themes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+}
+
+.autoppt-qtheme-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 100ms ease;
+}
+
+.autoppt-qtheme-dot:hover {
+  transform: scale(1.12);
+}
+
+.autoppt-qtheme-dot.is-active {
+  box-shadow: 0 0 0 2px var(--ui-surface), 0 0 0 4px var(--ui-accent);
+}
+
+.autoppt-btn-primary,
+.autoppt-btn-secondary,
+.autoppt-ghost-btn,
+.autoppt-toggle-edit-btn,
+.autoppt-btn-danger-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 120ms ease;
+}
+
+.autoppt-btn-primary {
+  background: var(--ui-primary-bg, #196b4b);
+  color: var(--ui-primary-fg, #ffffff);
+  border: 1px solid var(--ui-primary-bg, #196b4b);
+}
+
+.autoppt-btn-primary:hover:not(:disabled) {
+  background: var(--ui-primary-hover, #14563d);
+}
+
+.autoppt-btn-secondary {
+  background: var(--ui-subtle);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+}
+
+.autoppt-btn-secondary:hover:not(:disabled) {
+  background: var(--ui-hover);
+}
+
+.autoppt-ghost-btn {
+  height: 28px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--ui-muted);
+  border: 1px solid var(--ui-border);
+  font-size: 12px;
+}
+
+.autoppt-ghost-btn:hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+}
+
+.autoppt-ghost-btn:disabled,
+.autoppt-btn-secondary:disabled,
+.autoppt-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.autoppt-toggle-edit-btn {
+  height: 28px;
+  padding: 0 10px;
+  background: var(--ui-subtle);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  font-size: 12px;
+}
+
+.autoppt-toggle-edit-btn.is-active {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
+.autoppt-btn-danger-ghost {
+  background: transparent;
+  color: var(--ui-danger);
+  border: 1px solid var(--ui-danger-border);
+}
+
+.autoppt-btn-danger-ghost:hover {
+  background: var(--ui-danger-bg);
+}
+
+/* View Mode Tabs */
+.autoppt-view-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.autoppt-vtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.autoppt-vtab:hover {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+}
+
+.autoppt-vtab.is-active {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
+.autoppt-live-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #22c55e;
+  animation: autoppt-pulse 1.2s ease-in-out infinite;
+}
+
+/* Panel Header */
+.autoppt-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.autoppt-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.autoppt-panel-title h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.autoppt-live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ui-info-bg);
+  color: var(--ui-info);
+}
+
+.autoppt-panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.autoppt-metric-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--ui-subtle);
+  color: var(--ui-muted);
+}
+
+.autoppt-layout-chip {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+}
+
+/* 4-Agent Multi-Agent Collaboration Status Bar */
+.autoppt-agents-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.autoppt-agent-card {
+  text-align: left;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1.5px solid var(--ui-border);
+  background: var(--ui-subtle);
+  color: var(--ui-text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: all 140ms ease;
+}
+
+.autoppt-agent-card:hover {
+  background: var(--ui-hover);
+  border-color: var(--ui-border-strong);
+}
+
+.autoppt-agent-card.is-state-working {
+  border-color: #3b82f6;
+  background: rgb(59 130 246 / 0.08);
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 0.16);
+}
+
+.autoppt-agent-card.is-state-done {
+  border-color: var(--ui-accent-border);
+}
+
+.autoppt-agent-card.is-state-error {
+  border-color: var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+}
+
+.autoppt-agent-card.is-filtered {
+  box-shadow: 0 0 0 2px var(--ui-accent);
+  border-color: var(--ui-accent);
+}
+
+.autoppt-agent-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.autoppt-agent-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #ffffff;
+}
+
+.autoppt-agent-avatar.is-role-analyst { background: #2563eb; }
+.autoppt-agent-avatar.is-role-writer { background: #7c3aed; }
+.autoppt-agent-avatar.is-role-builder { background: #d97706; }
+.autoppt-agent-avatar.is-role-reviewer { background: #059669; }
+
+.autoppt-agent-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.autoppt-agent-name {
+  font-size: 12px;
+  font-weight: 720;
+  color: var(--ui-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.autoppt-agent-artifact {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--ui-muted);
+}
+
+.autoppt-agent-state-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.autoppt-agent-state-pill.is-pending {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+}
+
+.autoppt-agent-state-pill.is-working {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.autoppt-agent-state-pill.is-done {
+  background: var(--ui-accent-bg);
+  color: var(--ui-accent);
+  border: 1px solid var(--ui-accent-border);
+}
+
+.autoppt-agent-state-pill.is-error {
+  background: var(--ui-danger-solid);
+  color: #ffffff;
+}
+
+.autoppt-agent-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ui-muted);
+  border-top: 1px solid var(--ui-border-subtle);
+  padding-top: 6px;
+}
+
+.autoppt-agent-tool-hint {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.autoppt-agent-stats {
+  white-space: nowrap;
+  flex: none;
+}
+
+.autoppt-filter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--ui-accent-bg);
+  border: 1px solid var(--ui-accent-border);
+  font-size: 12px;
+  color: var(--ui-text);
+  margin-bottom: 12px;
+}
+
+/* QA Report Banner */
+.autoppt-qa-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--ui-accent-bg);
+  border: 1px solid var(--ui-accent-border);
+  margin-bottom: 14px;
+}
+
+.autoppt-qa-score {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-accent-border);
+  color: var(--ui-accent);
+  flex: none;
+}
+
+.autoppt-qa-score strong {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.autoppt-qa-score span {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+.autoppt-qa-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.autoppt-qa-title {
+  font-size: 12.5px;
+  font-weight: 720;
+  color: var(--ui-accent);
+}
+
+.autoppt-qa-summary {
+  margin: 4px 0 8px;
+  font-size: 12.5px;
+  color: var(--ui-text);
+  line-height: 1.45;
+}
+
+.autoppt-qa-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.autoppt-qa-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text);
+}
+
+.autoppt-qa-tag.is-good {
+  border-color: var(--ui-accent-border);
+  color: var(--ui-accent);
+}
+
+/* Vertical Live Execution Timeline */
+.autoppt-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.autoppt-timeline.is-bounded {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.autoppt-tl-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.autoppt-tl-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.autoppt-tl-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+}
+
+.autoppt-tl-item.is-phase-read .autoppt-tl-dot {
+  background: var(--ui-info-bg);
+  border-color: var(--ui-info-border);
+  color: var(--ui-info);
+}
+
+.autoppt-tl-item.is-phase-plan .autoppt-tl-dot {
+  background: rgb(120 68 173 / 0.12);
+  border-color: rgb(120 68 173 / 0.35);
+  color: var(--ui-purple, #6b43a0);
+}
+
+.autoppt-tl-item.is-phase-build .autoppt-tl-dot,
+.autoppt-tl-item.is-phase-tool .autoppt-tl-dot {
+  background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+  color: var(--ui-warning);
+}
+
+.autoppt-tl-item.is-phase-verify .autoppt-tl-dot,
+.autoppt-tl-item.is-phase-done .autoppt-tl-dot {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent-border);
+  color: var(--ui-accent);
+}
+
+.autoppt-tl-item.is-status-error .autoppt-tl-dot,
+.autoppt-tl-item.is-phase-error .autoppt-tl-dot {
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-border);
+  color: var(--ui-danger);
+}
+
+.autoppt-tl-line {
+  width: 2px;
+  flex: 1;
+  min-height: 12px;
+  background: var(--ui-border-subtle);
+  margin: 3px 0;
+}
+
+.autoppt-tl-item:last-child .autoppt-tl-line {
+  display: none;
+}
+
+.autoppt-tl-content {
+  padding-bottom: 10px;
+  min-width: 0;
+}
+
+.autoppt-tl-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-subtle);
+  color: var(--ui-text);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 110ms ease;
+}
+
+.autoppt-tl-header:hover {
+  background: var(--ui-hover);
+}
+
+.autoppt-tl-header-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.autoppt-tl-seq {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+/* Color-coded per-agent timeline badge */
+.autoppt-tl-agent {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.autoppt-tl-agent.is-role-orchestrator { background: #475569; }
+.autoppt-tl-agent.is-role-analyst { background: #2563eb; }
+.autoppt-tl-agent.is-role-writer { background: #7c3aed; }
+.autoppt-tl-agent.is-role-builder { background: #d97706; }
+.autoppt-tl-agent.is-role-reviewer { background: #059669; }
+
+.autoppt-tl-phase {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+}
+
+.autoppt-tl-phase.is-done,
+.autoppt-tl-phase.is-verify {
+  color: var(--ui-accent);
+  border-color: var(--ui-accent-border);
+}
+
+.autoppt-tl-phase.is-error {
+  color: var(--ui-danger);
+  border-color: var(--ui-danger-border);
+}
+
+.autoppt-tl-tool {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ui-accent-bg);
+  color: var(--ui-accent);
+}
+
+.autoppt-tl-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-text);
+  word-break: break-word;
+}
+
+.autoppt-tl-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-muted);
+  flex: none;
+}
+
+.autoppt-tl-dur {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.autoppt-tl-detail {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-code-bg, #f6f8f6);
+  color: var(--ui-code-text, #24322a);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.autoppt-tl-detail.is-console {
+  background: var(--ui-console-bg, #1c2220);
+  border-color: var(--ui-console-border, #333e3a);
+  color: var(--ui-console-text, #dce3df);
+}
+
+/* 16:9 Slide Stage Themes */
+.autoppt-stage-placeholder {
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  border: 1px dashed var(--ui-border-strong);
+  background: var(--ui-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ui-muted);
+  font-size: 13px;
+  padding: 20px;
+  text-align: center;
+}
+
+.autoppt-stage-shell {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--ui-shadow-md);
+}
+
+.autoppt-stage-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(15 23 42 / 0.56);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, background-color 120ms ease;
+}
+
+.autoppt-stage-shell:hover .autoppt-stage-nav:not(:disabled) {
+  opacity: 1;
+}
+
+.autoppt-stage-nav:hover:not(:disabled) {
+  background: rgb(15 23 42 / 0.84);
+}
+
+.autoppt-stage-nav.is-prev { left: 12px; }
+.autoppt-stage-nav.is-next { right: 12px; }
+
+.autoppt-slide-canvas {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  background: var(--ppt-bg);
+  color: var(--ppt-text);
+  border: 1px solid var(--ppt-border);
+  border-radius: 12px;
+}
+
+.autoppt-slide-canvas[data-ppt-theme="academic-dark"],
+.autoppt-thumb[data-ppt-theme="academic-dark"] {
+  --ppt-bg: #0b1220;
+  --ppt-card: #131f35;
+  --ppt-card-alt: #1a2a46;
+  --ppt-border: #283a5c;
+  --ppt-accent: #38bdf8;
+  --ppt-accent2: #34d399;
+  --ppt-title: #f8fafc;
+  --ppt-text: #cbd5e1;
+  --ppt-muted: #94a3b8;
+  --ppt-badge-fg: #0b1220;
+}
+
+.autoppt-slide-canvas[data-ppt-theme="academic-light"],
+.autoppt-thumb[data-ppt-theme="academic-light"] {
+  --ppt-bg: #f8fafc;
+  --ppt-card: #ffffff;
+  --ppt-card-alt: #eff6ff;
+  --ppt-border: #cbd5e1;
+  --ppt-accent: #1d4ed8;
+  --ppt-accent2: #0f766e;
+  --ppt-title: #0f172a;
+  --ppt-text: #334155;
+  --ppt-muted: #64748b;
+  --ppt-badge-fg: #ffffff;
+}
+
+.autoppt-slide-canvas[data-ppt-theme="minimal-green"],
+.autoppt-thumb[data-ppt-theme="minimal-green"] {
+  --ppt-bg: #f5f8f6;
+  --ppt-card: #ffffff;
+  --ppt-card-alt: #e8f3ed;
+  --ppt-border: #cbe0d2;
+  --ppt-accent: #196b4b;
+  --ppt-accent2: #0e7490;
+  --ppt-title: #14261e;
+  --ppt-text: #2c3e35;
+  --ppt-muted: #5a6e63;
+  --ppt-badge-fg: #ffffff;
+}
+
+.autoppt-slide-topbar {
+  height: 5px;
+  background: var(--ppt-border);
+  flex: none;
+}
+
+.autoppt-slide-topbar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--ppt-accent), var(--ppt-accent2));
+  transition: width 220ms ease;
+}
+
+.autoppt-slide-cover {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 5% 7%;
+  border-left: 14px solid var(--ppt-accent);
+  gap: 14px;
+}
+
+.autoppt-slide-cover-pill {
+  display: inline-flex;
+  width: fit-content;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--ppt-card-alt);
+  border: 1px solid var(--ppt-accent);
+  color: var(--ppt-accent);
+  font-size: clamp(10px, 1.3cqw, 14px);
+  font-weight: 700;
+}
+
+.autoppt-slide-cover-title {
+  margin: 0;
+  font-size: clamp(20px, 3.8cqw, 46px);
+  line-height: 1.2;
+  font-weight: 800;
+  color: var(--ppt-title);
+}
+
+.autoppt-slide-cover-sub {
+  margin: 0;
+  font-size: clamp(12px, 1.8cqw, 22px);
+  color: var(--ppt-text);
+  line-height: 1.45;
+}
+
+.autoppt-slide-cover-meta {
+  font-size: clamp(11px, 1.35cqw, 16px);
+  color: var(--ppt-muted);
+}
+
+.autoppt-slide-cover-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ppt-border);
+  font-size: clamp(10px, 1.15cqw, 14px);
+  color: var(--ppt-muted);
+}
+
+.autoppt-slide-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2.8% 4.4% 1.8%;
+  border-bottom: 1px solid var(--ppt-border);
+  flex: none;
+}
+
+.autoppt-slide-num-badge {
+  background: var(--ppt-accent);
+  color: var(--ppt-badge-fg);
+  font-weight: 800;
+  font-size: clamp(10px, 1.25cqw, 14px);
+  padding: 4px 9px;
+  border-radius: 7px;
+  flex: none;
+}
+
+.autoppt-slide-header-titles {
+  min-width: 0;
+}
+
+.autoppt-slide-headline {
+  margin: 0;
+  font-size: clamp(15px, 2.3cqw, 29px);
+  font-weight: 780;
+  color: var(--ppt-title);
+  line-height: 1.25;
+}
+
+.autoppt-slide-subline {
+  margin: 2px 0 0;
+  font-size: clamp(10px, 1.25cqw, 15px);
+  color: var(--ppt-muted);
+}
+
+.autoppt-slide-body {
+  flex: 1;
+  min-height: 0;
+  padding: 2.2% 4.4% 1.6%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.autoppt-slide-card {
+  flex: 1;
+  min-height: 0;
+  background: var(--ppt-card);
+  border: 1px solid var(--ppt-border);
+  border-radius: 10px;
+  padding: 2.4% 3%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+.autoppt-slide-card.is-summary {
+  border-color: var(--ppt-accent);
+}
+
+.autoppt-bullet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: clamp(11px, 1.55cqw, 19px);
+  line-height: 1.45;
+  color: var(--ppt-text);
+}
+
+.autoppt-bullet-list li {
+  display: flex;
+  gap: 8px;
+}
+
+.autoppt-bullet-list li::before {
+  content: "▸";
+  color: var(--ppt-accent);
+  font-weight: 800;
+  flex: none;
+}
+
+.autoppt-layout-agenda {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  align-content: center;
+}
+
+.autoppt-agenda-card {
+  background: var(--ppt-card);
+  border: 1px solid var(--ppt-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.autoppt-agenda-idx {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--ppt-accent);
+  color: var(--ppt-badge-fg);
+  font-size: clamp(10px, 1.2cqw, 13px);
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.autoppt-agenda-text {
+  font-size: clamp(11px, 1.5cqw, 18px);
+  color: var(--ppt-title);
+  font-weight: 600;
+}
+
+.autoppt-layout-twocol {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.autoppt-col-card {
+  background: var(--ppt-card);
+  border: 1px solid var(--ppt-border);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.autoppt-col-head {
+  background: var(--ppt-card-alt);
+  padding: 10px 14px;
+  font-weight: 750;
+  font-size: clamp(12px, 1.55cqw, 18px);
+  border-bottom: 1px solid var(--ppt-border);
+}
+
+.autoppt-col-head.is-left { color: var(--ppt-accent); }
+.autoppt-col-head.is-right { color: var(--ppt-accent2); }
+
+.autoppt-col-card .autoppt-bullet-list {
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+.autoppt-layout-metrics {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.autoppt-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.autoppt-metric-card {
+  background: var(--ppt-card);
+  border: 1px solid var(--ppt-border);
+  border-top: 4px solid var(--ppt-accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.autoppt-metric-card.is-alt {
+  border-top-color: var(--ppt-accent2);
+}
+
+.autoppt-metric-label {
+  font-size: clamp(10px, 1.2cqw, 14px);
+  color: var(--ppt-muted);
+  font-weight: 650;
+}
+
+.autoppt-metric-value {
+  font-size: clamp(18px, 2.8cqw, 34px);
+  font-weight: 850;
+  color: var(--ppt-accent);
+  margin: 4px 0;
+}
+
+.autoppt-metric-card.is-alt .autoppt-metric-value {
+  color: var(--ppt-accent2);
+}
+
+.autoppt-metric-note {
+  font-size: clamp(10px, 1.15cqw, 13px);
+  color: var(--ppt-text);
+}
+
+.autoppt-layout-figure {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 14px;
+}
+
+.autoppt-figure-frame {
+  background: #ffffff;
+  border: 1px solid var(--ppt-border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.autoppt-figure-frame img {
+  max-width: 100%;
+  max-height: 85%;
+  object-fit: contain;
+}
+
+.autoppt-figure-caption {
+  margin-top: 6px;
+  font-size: clamp(9.5px, 1.1cqw, 12.5px);
+  color: #475569;
+  text-align: center;
+}
+
+.autoppt-figure-side-title {
+  font-size: clamp(11px, 1.45cqw, 17px);
+  font-weight: 750;
+  color: var(--ppt-accent);
+  margin-bottom: 10px;
+}
+
+.autoppt-slide-takeaway {
+  background: var(--ppt-card-alt);
+  border: 1px solid var(--ppt-accent);
+  border-left: 4px solid var(--ppt-accent);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: clamp(10.5px, 1.3cqw, 15px);
+  color: var(--ppt-title);
+  flex: none;
+}
+
+.autoppt-slide-footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 4.4% 10px;
+  font-size: clamp(9.5px, 1.05cqw, 12px);
+  color: var(--ppt-muted);
+  flex: none;
+}
+
+/* Filmstrip Thumbnails */
+.autoppt-filmstrip-bar {
+  margin-top: 12px;
+}
+
+.autoppt-filmstrip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.autoppt-thumb {
+  flex: none;
+  width: 156px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  border: 1.5px solid var(--ppt-border);
+  background: var(--ppt-bg);
+  color: var(--ppt-title);
+  padding: 7px 9px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 100ms ease, border-color 120ms ease;
+}
+
+.autoppt-thumb:hover {
+  transform: translateY(-2px);
+}
+
+.autoppt-thumb.is-active {
+  border-color: var(--ppt-accent);
+  box-shadow: 0 0 0 2px var(--ui-focus-ring);
+}
+
+.autoppt-thumb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.autoppt-thumb-num {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ppt-accent);
+  color: var(--ppt-badge-fg);
+}
+
+.autoppt-thumb-layout {
+  font-size: 10px;
+  color: var(--ppt-muted);
+}
+
+.autoppt-thumb-title {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.autoppt-thumb-add {
+  flex: none;
+  width: 106px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  border: 1.5px dashed var(--ui-border-strong);
+  background: var(--ui-subtle);
+  color: var(--ui-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.autoppt-thumb-add:hover {
+  background: var(--ui-hover);
+  color: var(--ui-accent);
+  border-color: var(--ui-accent);
+}
+
+/* Speaker Notes Strip */
+.autoppt-notes-strip {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+}
+
+.autoppt-notes-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ui-accent);
+  margin-bottom: 4px;
+}
+
+.autoppt-notes-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ui-text);
+}
+
+/* Inline Editor Drawer */
+.autoppt-editor-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-accent-border);
+}
+
+.autoppt-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.autoppt-editor-head h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.autoppt-editor-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.autoppt-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.autoppt-metrics-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.autoppt-metrics-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.autoppt-metric-editor-row {
+  display: grid;
+  grid-template-columns: 1fr 0.8fr 1.2fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Fullscreen Presentation Mode */
+.autoppt-fs-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #05080f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 24px 72px;
+}
+
+.autoppt-fs-stage-wrap {
+  width: min(calc(100vw - 48px), calc((100vh - 96px) * 16 / 9));
+}
+
+.autoppt-fs-notes {
+  position: fixed;
+  bottom: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(780px, 92vw);
+  background: rgb(15 23 42 / 0.94);
+  color: #e2e8f0;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.autoppt-fs-controls {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgb(15 23 42 / 0.88);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(8px);
+}
+
+.autoppt-fs-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgb(255 255 255 / 0.1);
+  color: #f8fafc;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.autoppt-fs-controls button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.22);
+}
+
+.autoppt-fs-controls button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.autoppt-fs-counter {
+  color: #cbd5e1;
+  font-size: 12.5px;
+  min-width: 60px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1260px) {
+  .autoppt-agents-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1120px) {
+  .autoppt-studio {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .autoppt-page {
+    padding: 12px;
+  }
+  .autoppt-agents-bar,
+  .autoppt-welcome-grid,
+  .autoppt-editor-grid {
+    grid-template-columns: 1fr;
+  }
+  .autoppt-metric-editor-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -14,4 +14,10 @@ export TEXLITE_CONFIG="${TEXLITE_CONFIG:-$APP_DIR/texlite.config.json}"
 export TEXLITE_ACCESS_PASSWORD="${TEXLITE_ACCESS_PASSWORD:-change-me-strong-password}"
 export TEXLITE_ACCESS_TTL_DAYS="${TEXLITE_ACCESS_TTL_DAYS:-7}"
 
+# Optional: Zhipu BigModel API for Literature Auto-Harvest (EmpiricalWiki),
+# Research Progress dual-column summaries, and Multi-Agent Claude Code Auto-PPT.
+# Leave empty to disable AI-powered features.
+export ZHIPU_API_KEY="${ZHIPU_API_KEY:-}"
+export ZHIPU_MODEL="${ZHIPU_MODEL:-glm-5.3-flash}"
+
 exec node "$APP_DIR/dist/server/index.js"

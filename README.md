@@ -46,6 +46,24 @@
 - **默认暗夜模式 + 论文黑纸白字图保色**：默认深色主题并支持顶栏一键明暗切换；工作区 PDF 与插图自动反色为黑底白字并保留科研图表色相（悬浮飞卡与下载 PDF 保持原始白纸）。
 - **手机端沉浸阅读**：针对移动端重构紧凑顶栏与单行不换行 PDF 工具栏，右下角提供一键 **「沉浸阅读」** 全屏看论文模式与触屏划词批注。
 
+### 6. 顶栏导航扩展：文献收集（EmpiricalWiki + 5.3-Flash 自动提取 Baseline）
+- **结构化文献卡片 + 交互式知识图谱**：支持按集合/阅读年份/角色标签（`Baseline` / `Method` / `Survey` / `Dataset` / `Theory`）管理文献，一键批量解析 arXiv 链接，并由 **Zhipu `glm-5.3-flash`** 提炼 EmpiricalWiki 四维卡片（研究问题 / 核心方法 / 实验基线 / 关键结论与概念节点），自动绘制 **项目 ↔ 文献 ↔ 概念** 关联知识图谱。
+- **上传论文自动提取 Baseline**：在网页或命令行上传新版本 ZIP 时，后台自动触发 `glm-5.3-flash` 扫描项目的实验与方法 `.tex` 及 `.bib` 文件，自动提取文中用到的 Baseline / Method 文献并入库（也可在文献收集页手动一键扫描任意项目），全程实时展示解析步骤。
+
+### 7. 科研进展中心（双栏输出 + 文献与日志全景打通）
+- **日志 + 版本 + 批注 + 文献自动汇总**：自动聚合选定时间窗口内的系统项目活动日志、版本演进快照、论文批注与新增文献，调用 **Zhipu `glm-5.3-flash`** 一次生成两栏互补报告：
+  - **TL;DR 100字汉语速览**：一眼掌握近期推进节奏与核心产出，支持一键复制发群/发导师；
+  - **不限字数深度科研进展报告**：分项目、方法演进、批注闭环与文献联动展开详尽 Markdown 分析，支持历史报告归档与一键直达「自动做PPT」。
+
+### 8. 自动做 PPT 工坊（魔改 Claude Code CLI 四智能体协作 + 实时步骤可视化）
+- **魔改 Claude Code CLI + Zhipu `glm-5.3-flash` 多智能体流水线**：通过 Anthropic 兼容接口将定制化 `@anthropic-ai/claude-code` 接入 `glm-5.3-flash`，以 4 个分工明确的定制子智能体在共享工作区内接力协作：
+  1. **① 读稿架构师 (`analyst`)**：读取论文源码/图表/进展报告，规划核心脉络与大纲 `outline.json`；
+  2. **② 幻灯片编剧 (`writer`)**：按所选学术 Skill 撰写每页分镜、对比卡片、指标与演讲备注 `slides.json`；
+  3. **③ 视觉构建工程师 (`builder`)**：编写并运行 `python-pptx` 脚本嵌入论文实图，生成 16:9 可编辑 `deck.pptx`；
+  4. **④ 排版审校官 (`reviewer`)**：检查页数、文本溢出、图表绑定与备注完整性，输出 `qa_report.json` 并按需返工。
+- **4 套学术 PPT Skill 模式**：内置 `组会汇报 (xiaobei-skill风)`、`顶会论文精讲 (slides_maker风)`、`论文答辩 (thesis-defense风)`、`文献进展速览 (frontend-slides风)`。
+- **全流程可视化与在线编辑**：前端实时展示 **四智能体协作状态条** 与 **每一步工具调用时间线**（读了哪个文件、跑了哪条命令、思考摘要与耗时一目了然）；支持 16:9 舞台预览、在线逐页编辑并自动重建 `.pptx`、全屏放映、下载 `.pptx` 及导出单文件离线 HTML。
+
 ---
 
 ## 腾讯云部署指南（Lighthouse / CVM）
@@ -73,10 +91,14 @@ cd /opt/wangverleaf
 
 # 2. 一键安装环境、编译并注册 systemd 守护进程
 # 国内腾讯云机器建议附带 NPM_REGISTRY 使用 npmmirror 加速
+# 如需启用 AI 文献提炼、科研进展总结与多智能体自动做 PPT，可附带 ZHIPU_API_KEY 与 INSTALL_PPT_TOOLS=1
 sudo NPM_REGISTRY="https://registry.npmmirror.com" \
      ACCESS_PASSWORD="请改成你的强密码" \
      ACCESS_TTL_DAYS="7" \
      PORT="5432" \
+     ZHIPU_API_KEY="" \
+     ZHIPU_MODEL="glm-5.3-flash" \
+     INSTALL_PPT_TOOLS="0" \
      bash deploy/tencent-cloud/install-ubuntu.sh
 ```
 
@@ -197,8 +219,8 @@ tar -czf wangverleaf-backup-$(date +%Y%m%d).tar.gz -C /opt/wangverleaf data texl
 
 ## 目录说明
 
-- `src/client/`：React + CodeMirror 6 + PDF.js 前端（含 `PdfCardFanPreview.tsx`、`VersionEvolutionBar.tsx`、`PaperAnnotationUI.tsx`、`ProjectActivityLogDrawer.tsx`）
-- `src/server/`：Fastify + SQLite + Yjs 协同服务端（含 `accessGate.ts`、`pdfThumbnails.ts`、`projectActivityLog.ts`、`routes/projectBranches.ts`、`routes/paperAnnotations.ts`）
+- `src/client/`：React + CodeMirror 6 + PDF.js 前端（含 `PdfCardFanPreview.tsx`、`VersionEvolutionBar.tsx`、`PaperAnnotationUI.tsx`、`ProjectActivityLogDrawer.tsx`、`LiteratureHubPage.tsx`、`ResearchProgressPage.tsx`、`AutoPptPage.tsx`）
+- `src/server/`：Fastify + SQLite + Yjs 协同服务端（含 `accessGate.ts`、`pdfThumbnails.ts`、`projectActivityLog.ts`、`zhipuClient.ts`、`routes/projectBranches.ts`、`routes/paperAnnotations.ts`、`routes/researchHub.ts`、`routes/autoPpt.ts`）
 - `deploy/tencent-cloud/`：腾讯云 Ubuntu 一键部署脚本、systemd 模板、启动脚本模板与 Nginx HTTPS 反代配置
 - `scripts/upload-version.sh`：本地论文目录一键打包上传新版本脚本
 - `texlite.config.tencent.example.json`：适配腾讯云单机部署的配置模板

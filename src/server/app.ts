@@ -41,6 +41,8 @@ import { registerCitationRoutes } from "./routes/citations.js";
 import { registerCommentRoutes } from "./routes/comments.js";
 import { registerPaperAnnotationRoutes } from "./routes/paperAnnotations.js";
 import { registerProjectActivityLogRoutes } from "./projectActivityLog.js";
+import { registerResearchHubRoutes } from "./routes/researchHub.js";
+import { registerAutoPptRoutes } from "./routes/autoPpt.js";
 import { registerProjectMemberRoutes } from "./routes/projectMembers.js";
 import { registerProjectViewLinkRoutes } from "./routes/projectViewLinks.js";
 import { registerProjectFileRoutes } from "./routes/projectFiles.js";
@@ -375,6 +377,8 @@ export async function buildApp(
     registerCommentRoutes(routes, { config, db, collaboration, projectMutations });
     registerPaperAnnotationRoutes(routes, { db });
     registerProjectActivityLogRoutes(routes, { db });
+    registerResearchHubRoutes(routes, { config, db });
+    registerAutoPptRoutes(routes, { config, db });
     registerProjectMemberRoutes(routes, { db, collaboration, projectMutations });
     registerProjectViewLinkRoutes(routes, { db, config, projectMutations, projectOutlines });
     registerProjectFileRoutes(routes, {

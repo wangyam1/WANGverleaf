@@ -15,6 +15,9 @@ ACCESS_PASSWORD="${ACCESS_PASSWORD:-}"
 ACCESS_TTL_DAYS="${ACCESS_TTL_DAYS:-7}"
 SITE_NAME="${SITE_NAME:-WANGverleaf}"
 INSTALL_TEXLIVE="${INSTALL_TEXLIVE:-1}"
+ZHIPU_API_KEY="${ZHIPU_API_KEY:-}"
+ZHIPU_MODEL="${ZHIPU_MODEL:-glm-5.3-flash}"
+INSTALL_PPT_TOOLS="${INSTALL_PPT_TOOLS:-0}"
 
 echo "==> [1/6] Checking Swap (recommended on 2GB/4GB Tencent Cloud instances)..."
 if ! swapon --show | grep -q .; then
@@ -98,6 +101,12 @@ PYEOF
   echo "    Created $APP_DIR/texlite.config.json"
 fi
 
+if [[ "$INSTALL_PPT_TOOLS" == "1" ]]; then
+  echo "==> [Optional] Installing Claude Code CLI + python-pptx for Multi-Agent Auto-PPT Studio..."
+  npm install -g @anthropic-ai/claude-code || true
+  python3 -m pip install --break-system-packages python-pptx Pillow 2>/dev/null || python3 -m pip install python-pptx Pillow || true
+fi
+
 NODE_BIN="$(command -v node)"
 cat << RUNEOF > "$APP_DIR/run.sh"
 #!/usr/bin/env bash
@@ -107,6 +116,8 @@ export PATH="$(dirname "$NODE_BIN"):/usr/local/bin:/usr/bin:/bin"
 export TEXLITE_CONFIG="$APP_DIR/texlite.config.json"
 export TEXLITE_ACCESS_PASSWORD="$ACCESS_PASSWORD"
 export TEXLITE_ACCESS_TTL_DAYS="$ACCESS_TTL_DAYS"
+export ZHIPU_API_KEY="$ZHIPU_API_KEY"
+export ZHIPU_MODEL="$ZHIPU_MODEL"
 exec "$NODE_BIN" "$APP_DIR/dist/server/index.js"
 RUNEOF
 chmod 700 "$APP_DIR/run.sh"
