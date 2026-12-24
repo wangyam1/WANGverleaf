@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { DatabaseConnection } from "./db.js";
 import { extractClientIp } from "./auth.js";
@@ -7,6 +7,7 @@ import { apiError } from "./http.js";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FAIL_WINDOW_MS = 5 * 60 * 1000;
 const MAX_FAILS_PER_WINDOW = 20;
+const GATE_COOKIE_NAME = "wangverleaf_gate";
 
 const ensuredDbs = new WeakSet<DatabaseConnection>();
 const failedAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -48,6 +49,74 @@ function sha256(value: string): Buffer {
 
 export function passwordMatches(provided: string, expected: string): boolean {
   return timingSafeEqual(sha256(provided), sha256(expected));
+}
+
+function signGateExpiry(password: string, expiresAtMs: number): string {
+  return createHmac("sha256", password)
+    .update(`wangverleaf-gate-v1:${expiresAtMs}`, "utf8")
+    .digest("hex");
+}
+
+function createGateCookieValue(password: string, ttlDays: number): { value: string; maxAgeSeconds: number } {
+  const maxAgeSeconds = Math.max(60, Math.round(ttlDays * 24 * 60 * 60));
+  const expiresAtMs = Date.now() + maxAgeSeconds * 1000;
+  const sig = signGateExpiry(password, expiresAtMs);
+  return { value: `${expiresAtMs}.${sig}`, maxAgeSeconds };
+}
+
+function readRawCookie(request: FastifyRequest, name: string): string | null {
+  const header = request.headers.cookie;
+  if (!header) return null;
+  const parts = header.split(";");
+  for (const part of parts) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    const key = part.slice(0, eq).trim();
+    if (key === name) {
+      const val = part.slice(eq + 1).trim();
+      try {
+        return decodeURIComponent(val);
+      } catch {
+        return val;
+      }
+    }
+  }
+  return null;
+}
+
+export function hasValidGateCookie(request: FastifyRequest, password: string): boolean {
+  const raw = readRawCookie(request, GATE_COOKIE_NAME);
+  if (!raw) return false;
+  const dot = raw.indexOf(".");
+  if (dot <= 0) return false;
+  const expiresStr = raw.slice(0, dot);
+  const sigHex = raw.slice(dot + 1);
+  if (!/^\d{10,16}$/.test(expiresStr) || !/^[0-9a-f]{64}$/i.test(sigHex)) return false;
+  const expiresAtMs = Number(expiresStr);
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) return false;
+  const expectedHex = signGateExpiry(password, expiresAtMs);
+  return timingSafeEqual(Buffer.from(sigHex.toLowerCase(), "hex"), Buffer.from(expectedHex, "hex"));
+}
+
+function isHttpsRequest(request: FastifyRequest): boolean {
+  const forwardedProto = request.headers["x-forwarded-proto"];
+  const proto = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto;
+  if (typeof proto === "string" && proto.split(",")[0]?.trim().toLowerCase() === "https") return true;
+  return request.protocol === "https";
+}
+
+function appendGateCookie(reply: FastifyReply, request: FastifyRequest, password: string, ttlDays: number): void {
+  const { value, maxAgeSeconds } = createGateCookieValue(password, ttlDays);
+  const securePart = isHttpsRequest(request) ? "; Secure" : "";
+  const cookieHeader = `${GATE_COOKIE_NAME}=${value}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax${securePart}`;
+  const existing = reply.getHeader("Set-Cookie");
+  if (!existing) {
+    reply.header("Set-Cookie", cookieHeader);
+  } else if (Array.isArray(existing)) {
+    reply.header("Set-Cookie", [...existing.map(String), cookieHeader]);
+  } else {
+    reply.header("Set-Cookie", [String(existing), cookieHeader]);
+  }
 }
 
 export function isIpGranted(db: DatabaseConnection, ip: string, nowIso = new Date().toISOString()): boolean {
@@ -110,18 +179,21 @@ function escapeHtml(text: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function renderGatePage(siteName: string, ip: string, ttlDays: number, errorMessage: string, targetPath: string): string {
+/**
+ * Minimal notice page with NO login form or password input.
+ * Visitors unlock directly by passing `?pwd=<passphrase>` in the URL.
+ */
+function renderGateNoticePage(siteName: string, ip: string, ttlDays: number, errorMessage: string): string {
   const safeSite = escapeHtml(siteName);
   const safeIp = escapeHtml(ip);
   const safeError = errorMessage ? `<p class="err" role="alert">${escapeHtml(errorMessage)}</p>` : "";
-  const safeAction = escapeHtml(targetPath);
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>${safeSite} · 访问验证</title>
+  <title>${safeSite}</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -135,71 +207,66 @@ function renderGatePage(siteName: string, ip: string, ttlDays: number, errorMess
       background: #101613;
       color: #e7efe9;
     }
-    @media (prefers-color-scheme: dark) {
-      body { background: #101613; color: #e7efe9; }
-      .card { background: #17201c !important; border-color: #27352e !important; box-shadow: 0 12px 32px rgba(0,0,0,0.4) !important; }
-      input { background: #0f1613 !important; color: #e7efe9 !important; border-color: #2f4037 !important; }
-      .meta { color: #9eb0a5 !important; }
-      code { background: #223029 !important; color: #a7f3d0 !important; }
-    }
     .card {
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
+      padding: 26px 24px;
+      border-radius: 14px;
       background: #17201c;
       border: 1px solid #27352e;
-      border-radius: 14px;
-      padding: 28px 26px;
-      box-shadow: 0 10px 30px rgba(17, 36, 26, 0.08);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
     }
-    h1 { margin: 0 0 8px; font-size: 21px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-    .dot { width: 10px; height: 10px; border-radius: 999px; background: #1b8a57; display: inline-block; }
-    .meta { margin: 0 0 18px; font-size: 13px; color: #9eb0a5; line-height: 1.55; }
-    form { display: flex; flex-direction: column; gap: 12px; }
-    input {
-      width: 100%;
-      padding: 11px 13px;
-      border: 1px solid #2f4037;
-      background: #0f1613;
-      color: #e7efe9;
-      border-radius: 9px;
-      font-size: 15px;
-      outline: none;
+    h1 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 9px;
     }
-    input:focus { border-color: #1b8a57; box-shadow: 0 0 0 3px rgba(27, 138, 87, 0.16); }
-    button {
-      padding: 11px 14px;
-      border: 0;
-      border-radius: 9px;
-      background: #1b8a57;
-      color: #ffffff;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #22c55e;
+      display: inline-block;
     }
-    button:hover { background: #157348; }
+    p {
+      margin: 0 0 10px;
+      font-size: 13.5px;
+      color: #a9bbb0;
+      line-height: 1.65;
+    }
     .err {
-      margin: 0 0 12px;
+      margin: 12px 0;
       padding: 9px 12px;
       border-radius: 8px;
-      background: rgba(220, 38, 38, 0.1);
-      border: 1px solid rgba(220, 38, 38, 0.3);
-      color: #dc2626;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
       font-size: 13px;
     }
-    .hint { margin: 14px 0 0; font-size: 12px; color: #64776d; line-height: 1.5; }
-    code { padding: 1px 5px; border-radius: 4px; background: #223029; color: #a7f3d0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .meta {
+      margin-top: 14px;
+      margin-bottom: 0;
+      font-size: 12px;
+      color: #6f8478;
+    }
+    code {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #223029;
+      color: #a7f3d0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
   </style>
 </head>
 <body>
   <main class="card">
-    <h1><span class="dot" aria-hidden="true"></span>${safeSite} 访问验证</h1>
-    <p class="meta">当前 IP：<code>${safeIp}</code><br />验证通过后，当前 IP 在 <strong>${ttlDays} 天</strong>内可直接免密协作编辑。</p>
+    <h1><span class="dot" aria-hidden="true"></span>${safeSite}</h1>
     ${safeError}
-    <form method="GET" action="${safeAction}">
-      <input type="password" name="pwd" placeholder="请输入访问密码" autocomplete="current-password" autofocus required />
-      <button type="submit">验证并进入</button>
-    </form>
-    <p class="hint">也可以直接在链接后携带参数访问，例如 <code>?pwd=密码</code>。</p>
+    <p>本站点采用链接口令直通模式（无需账号登录），请在网址末尾携带 <code>?pwd=口令</code> 直接进入。</p>
+    <p class="meta">当前 IP：<code>${safeIp}</code> · 通过一次后本设备与 IP 在 ${ttlDays} 天内自动免重复携带。</p>
   </main>
 </body>
 </html>`;
@@ -208,11 +275,18 @@ function renderGatePage(siteName: string, ip: string, ttlDays: number, errorMess
 export function isRequestAuthorizedByGate(db: DatabaseConnection, request: FastifyRequest, settings: AccessGateSettings): boolean {
   if (!settings.enabled) return true;
   const ip = extractClientIp(request);
+  if (hasValidGateCookie(request, settings.password)) {
+    // Auto-sync new NAT/mobile IP into SQLite grant when browser holds valid 7-day cookie.
+    if (!isIpGranted(db, ip)) {
+      grantIpAccess(db, ip, settings.ttlDays);
+    }
+    return true;
+  }
   if (isIpGranted(db, ip)) return true;
   try {
     const parsed = new URL(request.url, "http://localhost");
     const pwd = parsed.searchParams.get("pwd");
-    if (pwd !== null && !isRateLimited(ip) && passwordMatches(pwd, settings.password)) {
+    if (pwd !== null && pwd.length > 0 && !isRateLimited(ip) && passwordMatches(pwd, settings.password)) {
       failedAttempts.delete(ip);
       grantIpAccess(db, ip, settings.ttlDays);
       return true;
@@ -245,15 +319,44 @@ export async function enforceAccessGate(
   const isApi = pathname.startsWith("/api/") || pathname === "/api";
   const isUpgrade = Boolean(request.headers.upgrade);
   const pwd = parsed.searchParams.get("pwd");
+  const cookieValid = hasValidGateCookie(request, settings.password);
+  const ipValid = isIpGranted(db, ip);
 
   if (pwd !== null) {
+    // Already authorized and user visited `/?pwd=` cleanly -> strip empty param and enter directly.
+    if (pwd.length === 0 && (cookieValid || ipValid)) {
+      if (!ipValid) grantIpAccess(db, ip, settings.ttlDays);
+      if (!cookieValid) appendGateCookie(reply, request, settings.password, settings.ttlDays);
+      if (request.method === "GET" && !isApi && !isUpgrade) {
+        parsed.searchParams.delete("pwd");
+        let target = `${parsed.pathname}${parsed.search}`;
+        if (!target.startsWith("/") || target.startsWith("//")) target = "/";
+        reply.header("Cache-Control", "no-store");
+        await reply.redirect(target, 302);
+        return false;
+      }
+      return true;
+    }
+
+    if (pwd.length === 0) {
+      reply.header("Cache-Control", "no-store");
+      if (isApi || isUpgrade) {
+        await reply.code(401).send({ error: "ACCESS_LOCKED", message: "请在链接参数中携带 ?pwd=口令 直接访问" });
+      } else {
+        await reply.code(401).type("text/html; charset=utf-8").send(
+          renderGateNoticePage(siteName, ip, settings.ttlDays, "")
+        );
+      }
+      return false;
+    }
+
     if (isRateLimited(ip)) {
       reply.header("Cache-Control", "no-store");
       if (isApi || isUpgrade) {
-        await reply.code(429).send({ error: "RATE_LIMITED", message: "密码尝试次数过多，请稍后再试" });
+        await reply.code(429).send({ error: "RATE_LIMITED", message: "口令尝试次数过多，请 5 分钟后再试" });
       } else {
         await reply.code(429).type("text/html; charset=utf-8").send(
-          renderGatePage(siteName, ip, settings.ttlDays, "密码尝试次数过多，请 5 分钟后再试。", pathname)
+          renderGateNoticePage(siteName, ip, settings.ttlDays, "口令尝试次数过多，请 5 分钟后再试。")
         );
       }
       return false;
@@ -262,6 +365,7 @@ export async function enforceAccessGate(
     if (passwordMatches(pwd, settings.password)) {
       failedAttempts.delete(ip);
       grantIpAccess(db, ip, settings.ttlDays);
+      appendGateCookie(reply, request, settings.password, settings.ttlDays);
       if (request.method === "GET" && !isApi && !isUpgrade) {
         parsed.searchParams.delete("pwd");
         let target = `${parsed.pathname}${parsed.search}`;
@@ -276,16 +380,27 @@ export async function enforceAccessGate(
     recordFailure(ip);
     reply.header("Cache-Control", "no-store");
     if (isApi || isUpgrade) {
-      await reply.code(401).send({ error: "ACCESS_DENIED", message: "访问密码错误" });
+      await reply.code(401).send({ error: "ACCESS_DENIED", message: "访问口令错误" });
     } else {
       await reply.code(401).type("text/html; charset=utf-8").send(
-        renderGatePage(siteName, ip, settings.ttlDays, "访问密码错误，请重新输入。", pathname)
+        renderGateNoticePage(siteName, ip, settings.ttlDays, "访问口令错误，请检查网址中的 ?pwd= 参数。")
       );
     }
     return false;
   }
 
-  if (isIpGranted(db, ip)) {
+  if (cookieValid) {
+    if (!ipValid) {
+      grantIpAccess(db, ip, settings.ttlDays);
+    }
+    return true;
+  }
+
+  if (ipValid) {
+    // Seamlessly upgrade previously IP-authorized browsers to cookie-backed persistence.
+    if (!isUpgrade) {
+      appendGateCookie(reply, request, settings.password, settings.ttlDays);
+    }
     return true;
   }
 
@@ -293,13 +408,13 @@ export async function enforceAccessGate(
   if (isApi || isUpgrade) {
     await reply.code(401).send({
       error: "ACCESS_LOCKED",
-      message: "当前 IP 尚未授权，请先携带 ?pwd=密码 访问以开通 7 天访问权限"
+      message: "当前未授权，请在网址末尾携带 ?pwd=口令 直接进入"
     });
     return false;
   }
 
   await reply.code(401).type("text/html; charset=utf-8").send(
-    renderGatePage(siteName, ip, settings.ttlDays, "", pathname)
+    renderGateNoticePage(siteName, ip, settings.ttlDays, "")
   );
   return false;
 }

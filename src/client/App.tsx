@@ -3,11 +3,11 @@ import { useTranslation } from "react-i18next";
 import { api } from "./api";
 import type { DashboardData, SiteConfig, User } from "./types";
 import {
-  isProjectHistoryState, mentionIdFromReturn, mentionIdFromSearch, projectIdFromPath, projectIdFromReturn, projectLoginPath, projectPath, sharedLinkIdFromPath,
+  isProjectHistoryState, mentionIdFromReturn, mentionIdFromSearch, projectIdFromPath, projectIdFromReturn, projectPath, sharedLinkIdFromPath,
   type TexLiteHistoryState
 } from "./routes";
 import { loadPdfPreview, loadProjectWorkspace, preloadWorkspace, type WorkspacePreload } from "./workspacePreload";
-import { ChangePassword, Login } from "./pages/AuthPages";
+import { ChangePassword } from "./pages/AuthPages";
 import { LazyPage } from "./LazyLoadBoundary";
 import { appPath } from "./basePath";
 
@@ -43,15 +43,6 @@ function AuthenticatedApp() {
   // current browser session may access the requested project.
   const [workspacePreload, setWorkspacePreload] = useState<WorkspacePreload | null>(null);
   const [dashboardCache, setDashboardCache] = useState<(DashboardData & { userId: string }) | null>(null);
-  const routeCurrentProjectToLogin = () => {
-    const returnProjectId = projectIdFromPath(window.location.pathname);
-    if (!returnProjectId) return;
-    const state: TexLiteHistoryState = { texliteRoute: "dashboard" };
-    window.history.replaceState(state, "", projectLoginPath(returnProjectId, mentionIdFromSearch(window.location.search)));
-    setProjectId(null);
-    setProjectMentionId(null);
-    setWorkspacePreload(null);
-  };
   const completeAuthentication = (authenticatedUser: User) => {
     const canOpenWorkspace = !authenticatedUser.mustChangePassword;
     const returnProjectId = projectIdFromReturn(window.location.search);
@@ -105,7 +96,6 @@ function AuthenticatedApp() {
     const handleSessionExpired = () => {
       setDashboardCache(null);
       setUser(null);
-      routeCurrentProjectToLogin();
     };
     window.addEventListener("popstate", handlePopState);
     window.addEventListener("texlite:session-expired", handleSessionExpired);
@@ -140,12 +130,11 @@ function AuthenticatedApp() {
   };
 
   useEffect(() => {
-    void api<SiteConfig>("/api/config").then((config) => {
+    void api<SiteConfig>("/api/config", { suppressSessionExpired: true }).then((config) => {
       setSite(config);
       document.title = config.siteName;
-    });
+    }).catch(() => undefined);
     void api<{ user: User }>("/api/me", { suppressSessionExpired: true }).then(({ user }) => completeAuthentication(user)).catch(() => {
-      routeCurrentProjectToLogin();
       setUser(null);
     });
   }, []);
@@ -177,8 +166,18 @@ function AuthenticatedApp() {
     };
   }, [user?.id, user?.mustChangePassword, projectId]);
 
+  if (user === null) {
+    return (
+      <main className="center-card" style={{ maxWidth: 440, margin: "12vh auto", padding: "24px 22px", textAlign: "left", lineHeight: 1.65 }}>
+        <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>{site?.siteName ?? "WANGverleaf"}</h2>
+        <p style={{ margin: "0 0 14px", opacity: 0.85, fontSize: 13.5 }}>
+          本站点无需账号登录，请在浏览器地址栏末尾附加 <code>?pwd=口令</code> 即可直接进入。
+        </p>
+        <button type="button" className="primary" onClick={() => window.location.reload()}>刷新页面</button>
+      </main>
+    );
+  }
   if (user === undefined || !site) return <div className="center-card">{t("common.loading")}</div>;
-  if (!user) return <Login site={site} onLogin={completeAuthentication} />;
   if (user.mustChangePassword) return <ChangePassword site={site} user={user} onChanged={(updated) => setUser(updated)} />;
   if (projectId) {
     return <LazyPage key={`project:${projectId}`} onClose={leaveProject}><ProjectWorkspace key={projectId} site={site} user={user} projectId={projectId}
