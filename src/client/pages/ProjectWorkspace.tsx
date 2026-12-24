@@ -1495,7 +1495,9 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
   const deleteActiveSessions = deleteEntry
     ? activeSessions.filter((session) => session.filePath && pathContains(deleteEntry.path, session.filePath))
     : [];
+  const [branchesLoaded, setBranchesLoaded] = useState(false);
   const baseBranch = branches.find((b) => b.id === baseBranchId) ?? null;
+  const activeBranch = branches.find((b) => b.id === activeBranchId) ?? null;
 
   const refreshBranches = async () => {
     try {
@@ -1505,10 +1507,14 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
       setBaseBranchId(data.baseBranchId);
       setBranchDiffSummary(data.diffSummary);
     } catch { /* ignore transient refresh errors */ }
+    finally {
+      setBranchesLoaded(true);
+    }
   };
 
   useEffect(() => {
     setBranches([]);
+    setBranchesLoaded(false);
     setActiveBranchId(null);
     setBaseBranchId(null);
     setBranchDiffSummary({ totalAddedLines: 0, totalDeletedLines: 0, changedFiles: [] });
@@ -1553,6 +1559,26 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
   const [activityLogOpen, setActivityLogOpen] = useState(false);
   const [activityLogCount, setActivityLogCount] = useState(0);
   const [activityLogRefresh, setActivityLogRefresh] = useState(0);
+
+  // Only render red underline marks that belong to the currently active version;
+  // annotations from older/other versions must not bleed onto shifted PDF pages or lines.
+  const currentVersionAnnotations = useMemo(() => {
+    if (!branchesLoaded) return [];
+    if (branches.length === 0 || !activeBranchId) return paperAnnotations;
+    const activeName = activeBranch?.name ?? "";
+    return paperAnnotations.filter((a) => {
+      if (a.branchId) return a.branchId === activeBranchId;
+      if (a.branchName && activeName) return a.branchName === activeName;
+      return false;
+    });
+  }, [paperAnnotations, branchesLoaded, branches.length, activeBranchId, activeBranch?.name]);
+
+  // Clear open annotation popovers when switching paper versions.
+  useEffect(() => {
+    setDraftAnnotation(null);
+    setInspectingAnnotation(null);
+    setActiveAnnotationId(null);
+  }, [activeBranchId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1943,7 +1969,7 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
   };
 
   const handleEditorAnnotationClick = (id: string, anchor: PopoverAnchor) => {
-    const found = paperAnnotations.find((a) => a.id === id);
+    const found = currentVersionAnnotations.find((a) => a.id === id);
     if (found) handleAnnotationClick(found, anchor);
   };
 
@@ -1952,6 +1978,7 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
     setAnnotationSaving(true);
     try {
       const created = await createPaperAnnotation(projectId, {
+        branchId: activeBranchId ?? undefined,
         sourceKind: draftAnnotation.sourceKind,
         quoteText: draftAnnotation.quoteText,
         noteText,
@@ -2042,7 +2069,7 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
       localCompiling={localCompiling} cancelling={cancelling} onCompile={() => void compile()} onCancelCompile={() => void cancelCompile()}
       changingCompileEngine={changingCompileEngineFor === projectId} onCompileEngineChange={(engine) => void changeCompileEngine(engine)}
       annotationMode={annotationMode}
-      annotationCount={paperAnnotations.filter((a) => !a.resolved).length}
+      annotationCount={currentVersionAnnotations.filter((a) => !a.resolved).length}
       annotationDrawerOpen={annotationDrawerOpen}
       onToggleAnnotationMode={handleToggleAnnotationMode}
       onToggleAnnotationDrawer={() => {
@@ -2159,7 +2186,7 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
         onCommentClick={openCommentFromSource}
         onSpellCheckReplace={replaceSpellCheckIssue} onReferenceNavigate={navigateToReference} onCursor={updateSourceCursor} cursorMemory={cursorMemory}
         versionDiff={baseBranch && activeFile && !drawioPath ? { enabled: diffHighlightOn, baseContent: baseFileContent, baseLabel: baseFileBranchLabel || baseBranch.name } : null}
-        paperAnnotation={{ enabled: annotationMode, filePath: activeFile, annotations: paperAnnotations, draft: draftAnnotation, activeId: activeAnnotationId }}
+        paperAnnotation={{ enabled: annotationMode, filePath: activeFile, annotations: currentVersionAnnotations, draft: draftAnnotation, activeId: activeAnnotationId }}
         onPaperAnnotationSelect={handleAnnotationSelect}
         onPaperAnnotationClick={handleEditorAnnotationClick}
         agentChanges={activeAgentChanges} activeAgentChangeId={activeAgentChangeId}
@@ -2186,7 +2213,7 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
         jumpToSource={jumpToSource} onSetCleanMode={setCleanMode}
         viewArtifact={viewArtifact}
         annotationMode={annotationMode}
-        paperAnnotations={paperAnnotations}
+        paperAnnotations={currentVersionAnnotations}
         draftAnnotation={draftAnnotation}
         activeAnnotationId={activeAnnotationId}
         focusPdfPage={focusPdfPage}
@@ -2279,8 +2306,8 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
           >
             <Highlighter size={13} aria-hidden="true" />
             <span>{annotationMode ? "批注中" : "批注"}</span>
-            {paperAnnotations.filter((a) => !a.resolved).length > 0 && (
-              <span className="mobile-reader-fab-badge">{paperAnnotations.filter((a) => !a.resolved).length}</span>
+            {currentVersionAnnotations.filter((a) => !a.resolved).length > 0 && (
+              <span className="mobile-reader-fab-badge">{currentVersionAnnotations.filter((a) => !a.resolved).length}</span>
             )}
           </button>
         )}
@@ -2299,9 +2326,12 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
       open={annotationDrawerOpen}
       annotationMode={annotationMode}
       annotations={paperAnnotations}
+      currentBranchId={activeBranchId}
+      currentBranchName={activeBranch?.name ?? ""}
       activeId={activeAnnotationId}
       onClose={() => setAnnotationDrawerOpen(false)}
       onJump={handleJumpToAnnotation}
+      onSwitchBranch={(branchId) => void handleCheckoutBranch(branchId)}
       onToggleResolved={(item) => handleUpdatePaperAnnotation(item.id, { resolved: !item.resolved })}
       onDelete={handleDeletePaperAnnotation}
     />

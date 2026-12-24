@@ -17,6 +17,8 @@ export interface AnnotationRect {
 export interface PaperAnnotationDto {
   id: string;
   projectId: string;
+  branchId: string;
+  branchName: string;
   authorId: string;
   authorName: string;
   sourceKind: "pdf" | "editor";
@@ -37,6 +39,8 @@ export interface PaperAnnotationDto {
 interface PaperAnnotationRow {
   id: string;
   project_id: string;
+  branch_id: string;
+  branch_name: string;
   author_id: string;
   author_name: string;
   source_kind: string;
@@ -56,12 +60,88 @@ interface PaperAnnotationRow {
 
 const ensuredDbs = new WeakSet<DatabaseConnection>();
 
+function resolveProjectBranch(
+  db: DatabaseConnection,
+  projectId: string,
+  requestedBranchId?: string
+): { id: string; name: string } {
+  try {
+    if (requestedBranchId) {
+      const exact = db
+        .prepare("SELECT id, name FROM project_branches WHERE project_id = ? AND id = ? LIMIT 1")
+        .get(projectId, requestedBranchId) as { id?: string; name?: string } | undefined;
+      if (exact?.id) return { id: exact.id, name: exact.name ?? "" };
+    }
+    const active = db
+      .prepare("SELECT id, name FROM project_branches WHERE project_id = ? AND is_active = 1 LIMIT 1")
+      .get(projectId) as { id?: string; name?: string } | undefined;
+    if (active?.id) return { id: active.id, name: active.name ?? "" };
+  } catch {
+    // project_branches may not exist yet on fresh DBs
+  }
+  return { id: "", name: "" };
+}
+
+function backfillLegacyAnnotationBranches(db: DatabaseConnection): void {
+  try {
+    const missing = db
+      .prepare("SELECT id, project_id, created_at FROM paper_annotations WHERE branch_id = '' OR branch_name = ''")
+      .all() as Array<{ id: string; project_id: string; created_at: string }>;
+    if (missing.length === 0) return;
+
+    const updateStmt = db.prepare("UPDATE paper_annotations SET branch_id = ?, branch_name = ? WHERE id = ?");
+    for (const row of missing) {
+      const branches = db
+        .prepare("SELECT id, name, created_at FROM project_branches WHERE project_id = ? ORDER BY created_at ASC")
+        .all(row.project_id) as Array<{ id: string; name: string; created_at: string }>;
+      if (branches.length === 0) continue;
+
+      let matched: { id: string; name: string } | undefined;
+
+      // 1. Prefer exact branch_name logged when this annotation was created (if activity log exists).
+      try {
+        const logRow = db
+          .prepare(`
+            SELECT branch_name FROM project_activity_logs
+            WHERE project_id = ? AND category = 'annotation_add'
+              AND branch_name <> ''
+              AND ABS((julianday(created_at) - julianday(?)) * 86400) <= 15
+            ORDER BY ABS(julianday(created_at) - julianday(?)) ASC
+            LIMIT 1
+          `)
+          .get(row.project_id, row.created_at, row.created_at) as { branch_name?: string } | undefined;
+        if (logRow?.branch_name) {
+          matched = branches.find((b) => b.name === logRow.branch_name);
+        }
+      } catch {
+        // project_activity_logs may not exist yet
+      }
+
+      // 2. Fallback to the latest branch created on or before this annotation's timestamp.
+      if (!matched) {
+        for (const b of branches) {
+          if (b.created_at <= row.created_at) matched = b;
+        }
+      }
+      if (!matched) matched = branches[0];
+
+      if (matched) {
+        updateStmt.run(matched.id, matched.name, row.id);
+      }
+    }
+  } catch {
+    // project_branches table may not exist yet
+  }
+}
+
 export function ensurePaperAnnotationsSchema(db: DatabaseConnection): void {
   if (ensuredDbs.has(db)) return;
   db.exec(`
     CREATE TABLE IF NOT EXISTS paper_annotations (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL,
+      branch_id TEXT NOT NULL DEFAULT '',
+      branch_name TEXT NOT NULL DEFAULT '',
       author_id TEXT NOT NULL,
       author_name TEXT NOT NULL,
       source_kind TEXT NOT NULL,
@@ -81,6 +161,16 @@ export function ensurePaperAnnotationsSchema(db: DatabaseConnection): void {
     CREATE INDEX IF NOT EXISTS idx_paper_annotations_project
       ON paper_annotations (project_id, created_at DESC);
   `);
+  const cols = db.prepare("PRAGMA table_info(paper_annotations)").all() as Array<{ name: string }>;
+  const colSet = new Set(cols.map((c) => c.name));
+  if (!colSet.has("branch_id")) {
+    db.exec("ALTER TABLE paper_annotations ADD COLUMN branch_id TEXT NOT NULL DEFAULT ''");
+  }
+  if (!colSet.has("branch_name")) {
+    db.exec("ALTER TABLE paper_annotations ADD COLUMN branch_name TEXT NOT NULL DEFAULT ''");
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_paper_annotations_project_branch ON paper_annotations (project_id, branch_id, created_at DESC)");
+  backfillLegacyAnnotationBranches(db);
   ensuredDbs.add(db);
 }
 
@@ -118,6 +208,8 @@ function rowToDto(row: PaperAnnotationRow): PaperAnnotationDto {
   return {
     id: row.id,
     projectId: row.project_id,
+    branchId: row.branch_id ?? "",
+    branchName: row.branch_name ?? "",
     authorId: row.author_id,
     authorName: row.author_name,
     sourceKind: row.source_kind === "editor" ? "editor" : "pdf",
@@ -154,9 +246,15 @@ export function registerPaperAnnotationRoutes(
     if (!user) return;
     const { id } = request.params as { id: string };
     if (!accessibleProject(db, id, user)) return apiError(reply, 404, "PROJECT_NOT_FOUND");
-    const rows = db
-      .prepare("SELECT * FROM paper_annotations WHERE project_id = ? ORDER BY created_at DESC")
-      .all(id) as PaperAnnotationRow[];
+    const query = (request.query ?? {}) as { branchId?: string };
+    const branchId = typeof query.branchId === "string" ? query.branchId.trim() : "";
+    const rows = branchId
+      ? (db
+          .prepare("SELECT * FROM paper_annotations WHERE project_id = ? AND branch_id = ? ORDER BY created_at DESC")
+          .all(id, branchId) as PaperAnnotationRow[])
+      : (db
+          .prepare("SELECT * FROM paper_annotations WHERE project_id = ? ORDER BY created_at DESC")
+          .all(id) as PaperAnnotationRow[]);
     return { annotations: rows.map(rowToDto) };
   });
 
@@ -194,16 +292,20 @@ export function registerPaperAnnotationRoutes(
     const annotationId = randomUUID();
     const createdAt = now();
     const authorName = (user.display_name || user.username || "User").trim();
+    const requestedBranchId = typeof body.branchId === "string" ? body.branchId.trim() : "";
+    const branch = resolveProjectBranch(db, id, requestedBranchId || undefined);
 
     db.prepare(`
       INSERT INTO paper_annotations (
-        id, project_id, author_id, author_name, source_kind,
+        id, project_id, branch_id, branch_name, author_id, author_name, source_kind,
         page_number, rects_json, file_path, start_offset, end_offset, start_line, end_line,
         quote_text, note_text, resolved, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
     `).run(
       annotationId,
       id,
+      branch.id,
+      branch.name,
       user.id,
       authorName,
       sourceKind,

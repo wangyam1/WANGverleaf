@@ -234,7 +234,7 @@ export function PaperAnnotationPopover({
         startLine: draft.startLine ?? null,
         endLine: draft.endLine ?? null
       })
-    : annotationLocationLabel(inspecting!.annotation);
+    : `${inspecting!.annotation.branchName ? `${inspecting!.annotation.branchName} · ` : ""}${annotationLocationLabel(inspecting!.annotation)}`;
 
   const handleSubmit = async () => {
     const trimmed = note.trim();
@@ -410,38 +410,63 @@ export interface PaperAnnotationDrawerProps {
   open: boolean;
   annotationMode: boolean;
   annotations: readonly PaperAnnotation[];
+  currentBranchId?: string | null;
+  currentBranchName?: string;
   activeId: string | null;
   onClose: () => void;
   onJump: (annotation: PaperAnnotation) => void;
+  onSwitchBranch?: (branchId: string) => void;
   onToggleResolved: (annotation: PaperAnnotation) => Promise<void>;
   onDelete: (annotationId: string) => Promise<void>;
+}
+
+function isSameVersionAnnotation(
+  item: PaperAnnotation,
+  currentBranchId?: string | null,
+  currentBranchName?: string
+): boolean {
+  if (!currentBranchId && !currentBranchName) return true;
+  if (currentBranchId && item.branchId) return item.branchId === currentBranchId;
+  if (currentBranchName && item.branchName) return item.branchName === currentBranchName;
+  return false;
 }
 
 export function PaperAnnotationDrawer({
   open,
   annotationMode,
   annotations,
+  currentBranchId,
+  currentBranchName,
   activeId,
   onClose,
   onJump,
+  onSwitchBranch,
   onToggleResolved,
   onDelete
 }: PaperAnnotationDrawerProps) {
   const [filter, setFilter] = useState<"open" | "all" | "resolved">("open");
+  const [versionScope, setVersionScope] = useState<"current" | "all">("current");
   const [copiedAll, setCopiedAll] = useState(false);
 
   if (!open) return null;
 
-  const openCount = annotations.filter((a) => !a.resolved).length;
-  const resolvedCount = annotations.length - openCount;
-  const filtered = annotations.filter((a) => {
+  const hasVersioning = Boolean(currentBranchId || currentBranchName);
+  const currentVersionList = hasVersioning
+    ? annotations.filter((a) => isSameVersionAnnotation(a, currentBranchId, currentBranchName))
+    : annotations;
+  const scopedList = hasVersioning && versionScope === "current" ? currentVersionList : annotations;
+  const otherVersionCount = Math.max(0, annotations.length - currentVersionList.length);
+
+  const openCount = scopedList.filter((a) => !a.resolved).length;
+  const resolvedCount = scopedList.length - openCount;
+  const filtered = scopedList.filter((a) => {
     if (filter === "open") return !a.resolved;
     if (filter === "resolved") return a.resolved;
     return true;
   });
 
   const handleCopyAll = () => {
-    const md = formatAnnotationsAsMarkdown(annotations);
+    const md = formatAnnotationsAsMarkdown(scopedList);
     if (!md) return;
     void navigator.clipboard?.writeText(md);
     setCopiedAll(true);
@@ -454,14 +479,14 @@ export function PaperAnnotationDrawer({
         <span className="paper-anno-drawer-title">
           <Highlighter size={13} />
           <strong>批注记录</strong>
-          <span className="paper-anno-drawer-count">{annotations.length}</span>
+          <span className="paper-anno-drawer-count">{scopedList.length}</span>
         </span>
         <div className="paper-anno-drawer-tools">
-          {annotations.length > 0 && (
+          {scopedList.length > 0 && (
             <button
               type="button"
               className="paper-anno-mini-btn"
-              title="一键复制所有待改批注（Markdown）"
+              title="一键复制当前列表待改批注（Markdown）"
               onClick={handleCopyAll}
             >
               {copiedAll ? <Check size={12} /> : <ClipboardCopy size={12} />}
@@ -474,10 +499,29 @@ export function PaperAnnotationDrawer({
         </div>
       </div>
 
+      {hasVersioning && (
+        <div className="paper-anno-scope-bar">
+          <button
+            type="button"
+            className={versionScope === "current" ? "is-active" : ""}
+            onClick={() => setVersionScope("current")}
+          >
+            当前版本{currentBranchName ? ` ${currentBranchName}` : ""} ({currentVersionList.length})
+          </button>
+          <button
+            type="button"
+            className={versionScope === "all" ? "is-active" : ""}
+            onClick={() => setVersionScope("all")}
+          >
+            全部版本 ({annotations.length})
+          </button>
+        </div>
+      )}
+
       {annotationMode && (
         <div className="paper-anno-mode-tip">
           <span className="paper-anno-red-dot" aria-hidden="true" />
-          <span>在 PDF 或代码中划选文段，自动红线下划并弹出批注悬窗</span>
+          <span>在 PDF 或代码中划选文段，自动红线下划并弹出批注悬窗（仅绑定当前版本）</span>
         </div>
       )}
 
@@ -486,7 +530,7 @@ export function PaperAnnotationDrawer({
           待改 ({openCount})
         </button>
         <button type="button" className={filter === "all" ? "is-active" : ""} onClick={() => setFilter("all")}>
-          全部 ({annotations.length})
+          全部 ({scopedList.length})
         </button>
         <button type="button" className={filter === "resolved" ? "is-active" : ""} onClick={() => setFilter("resolved")}>
           已改 ({resolvedCount})
@@ -496,45 +540,71 @@ export function PaperAnnotationDrawer({
       <div className="paper-anno-list">
         {filtered.length === 0 ? (
           <div className="paper-anno-empty">
-            {annotations.length === 0
-              ? "暂无批注。划选 PDF 或 LaTeX 中的任意文段即可下划线添加修改意见。"
+            {scopedList.length === 0
+              ? hasVersioning && versionScope === "current" && otherVersionCount > 0
+                ? `当前版本${currentBranchName ? ` ${currentBranchName}` : ""} 暂无批注（历史版本共有 ${otherVersionCount} 条，为防错位已隐藏红线；可点上方「全部版本」回看）。`
+                : "暂无批注。划选 PDF 或 LaTeX 中的任意文段即可下划线添加修改意见。"
               : "当前筛选下暂无批注。"}
           </div>
         ) : (
-          filtered.map((item, idx) => (
-            <div
-              key={item.id}
-              className={`paper-anno-card${item.id === activeId ? " is-active" : ""}${item.resolved ? " is-resolved" : ""}`}
-              onClick={() => onJump(item)}
-            >
-              <div className="paper-anno-card-top">
-                <span className="paper-anno-card-loc">
-                  <span className="paper-anno-card-num">#{annotations.length - idx}</span>
-                  {annotationLocationLabel(item)}
-                </span>
-                <div className="paper-anno-card-actions" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className="paper-anno-icon-btn"
-                    title={item.resolved ? "标记为待改" : "标记为已改"}
-                    onClick={() => void onToggleResolved(item)}
-                  >
-                    {item.resolved ? <RotateCcw size={12} /> : <CheckCircle2 size={12} />}
-                  </button>
-                  <button
-                    type="button"
-                    className="paper-anno-icon-btn is-danger"
-                    title="删除"
-                    onClick={() => void onDelete(item.id)}
-                  >
-                    <Trash2 size={12} />
-                  </button>
+          filtered.map((item, idx) => {
+            const matchesCurrent = isSameVersionAnnotation(item, currentBranchId, currentBranchName);
+            return (
+              <div
+                key={item.id}
+                className={`paper-anno-card${item.id === activeId ? " is-active" : ""}${item.resolved ? " is-resolved" : ""}${!matchesCurrent ? " is-other-version" : ""}`}
+                onClick={() => {
+                  if (matchesCurrent) {
+                    onJump(item);
+                  } else if (item.branchId && onSwitchBranch) {
+                    onSwitchBranch(item.branchId);
+                  }
+                }}
+              >
+                <div className="paper-anno-card-top">
+                  <span className="paper-anno-card-loc">
+                    <span className="paper-anno-card-num">#{scopedList.length - idx}</span>
+                    {item.branchName && (
+                      <span className={`paper-anno-ver-badge${matchesCurrent ? " is-current" : ""}`}>
+                        {item.branchName}
+                      </span>
+                    )}
+                    {annotationLocationLabel(item)}
+                  </span>
+                  <div className="paper-anno-card-actions" onClick={(e) => e.stopPropagation()}>
+                    {!matchesCurrent && item.branchId && onSwitchBranch && (
+                      <button
+                        type="button"
+                        className="paper-anno-switch-btn"
+                        title={`切换到 ${item.branchName || "该版本"} 查看原位标记`}
+                        onClick={() => onSwitchBranch(item.branchId)}
+                      >
+                        切至{item.branchName || "该版"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="paper-anno-icon-btn"
+                      title={item.resolved ? "标记为待改" : "标记为已改"}
+                      onClick={() => void onToggleResolved(item)}
+                    >
+                      {item.resolved ? <RotateCcw size={12} /> : <CheckCircle2 size={12} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="paper-anno-icon-btn is-danger"
+                      title="删除"
+                      onClick={() => void onDelete(item.id)}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
                 </div>
+                <div className="paper-anno-card-quote">“{item.quoteText}”</div>
+                <div className="paper-anno-card-note">{item.noteText}</div>
               </div>
-              <div className="paper-anno-card-quote">“{item.quoteText}”</div>
-              <div className="paper-anno-card-note">{item.noteText}</div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </aside>

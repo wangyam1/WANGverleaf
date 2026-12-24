@@ -10,6 +10,8 @@ export interface AnnotationRect {
 export interface PaperAnnotation {
   id: string;
   projectId: string;
+  branchId: string;
+  branchName: string;
   authorId: string;
   authorName: string;
   sourceKind: "pdf" | "editor";
@@ -55,6 +57,7 @@ export async function fetchPaperAnnotations(projectId: string): Promise<PaperAnn
 export async function createPaperAnnotation(
   projectId: string,
   payload: {
+    branchId?: string;
     sourceKind: "pdf" | "editor";
     quoteText: string;
     noteText: string;
@@ -218,9 +221,10 @@ export function formatAnnotationsAsMarkdown(annotations: readonly PaperAnnotatio
   return list
     .map((a, idx) => {
       const loc = annotationLocationLabel(a);
+      const ver = a.branchName ? `${a.branchName} · ` : "";
       const quote = a.quoteText.replace(/\s+/g, " ").trim();
       const note = a.noteText.trim();
-      return `${idx + 1}. [${loc}]\n   - 原文：「${quote}」\n   - 修改建议：${note}`;
+      return `${idx + 1}. [${ver}${loc}]\n   - 原文：「${quote}」\n   - 修改建议：${note}`;
     })
     .join("\n\n");
 }
